@@ -1,5 +1,5 @@
 # Homepage account access
-- [ ] Show session-aware account access and welcoming first-trip choices; verify guest and signed-in flows.
+- [x] Show session-aware account access and welcoming first-trip choices; verified guest links and test-account membership/sign-out flows.
 
 # Album redesign
 - [ ] Adaptive layouts, full-width chapter/day headers, compact text strips and metadata.
