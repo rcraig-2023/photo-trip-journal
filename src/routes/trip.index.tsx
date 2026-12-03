@@ -115,6 +115,9 @@ function TripPage() {
       }
 
       await qc.invalidateQueries();
+      if (overview) {
+        navigate({ to: "/trip", search: {}, replace: true });
+      }
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not open that trip.");

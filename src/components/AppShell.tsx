@@ -126,21 +126,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                       if (o.kind === "photos")
                         navigate({
                           to: "/add/photos",
-                          search: {
-                            city: currentCity,
-                            cityId: currentCity,
-                            returnTo,
-                          },
+                          search: currentCity
+                            ? { cityId: currentCity, returnTo }
+                            : {},
                         });
                       else
                         navigate({
                           to: "/add/$kind",
                           params: { kind: o.kind },
-                          search: {
-                            city: currentCity,
-                            cityId: currentCity,
-                            returnTo,
-                          },
+                          search: currentCity
+                            ? { cityId: currentCity, returnTo }
+                            : {},
                         });
                     }}
                   >

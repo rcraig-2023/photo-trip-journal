@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Lock, Share2 } from "lucide-react";
 import { AddCityDialog } from "@/components/AddCityDialog";
 import { AppShell } from "@/components/AppShell";
@@ -74,33 +74,10 @@ function CityPage() {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const scrolledKeyRef = useRef<string | null>(null);
   const hash = useLocation({ select: (l) => l.hash });
 
   const isSingleCityTrip = (tripCities.data?.length ?? 0) === 1;
-
-  useEffect(() => {
-    const cleanHash = hash.replace(/^#/, "");
-    if (!cleanHash.startsWith("entry-") || entries.isLoading) return;
-    const entryId = cleanHash.slice("entry-".length);
-    if (!entryId) return;
-
-    const timer = window.setTimeout(() => {
-      const el = document.getElementById(`entry-${entryId}`);
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-        setHighlightedId(entryId);
-      }
-    }, 80);
-
-    const clearTimer = window.setTimeout(() => {
-      setHighlightedId((curr) => (curr === entryId ? null : curr));
-    }, 2600);
-
-    return () => {
-      window.clearTimeout(timer);
-      window.clearTimeout(clearTimer);
-    };
-  }, [hash, entries.isLoading, entries.data?.length]);
 
   const shareableEntries = (entries.data ?? [])
     .filter(
@@ -124,6 +101,50 @@ function CityPage() {
     )
     .slice()
     .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+
+  const cleanHash = hash.replace(/^#/, "");
+  const targetEntryId = cleanHash.startsWith("entry-") ? cleanHash.slice("entry-".length) : null;
+  const targetExistsInCity =
+    !!targetEntryId &&
+    (entries.data ?? []).some(
+      (e) => e.id === targetEntryId && e.status !== "pending" && !(e.status === "planned" && e.date_unknown),
+    );
+  const targetVisibleInTimeline =
+    !!targetEntryId && filter !== "photo" && items.some((e) => e.id === targetEntryId);
+
+  useEffect(() => {
+    if (!targetEntryId) {
+      scrolledKeyRef.current = null;
+      return;
+    }
+    if (targetExistsInCity && !targetVisibleInTimeline && filter !== "all") {
+      setFilter("all");
+    }
+  }, [targetEntryId, targetExistsInCity, targetVisibleInTimeline, filter]);
+
+  useEffect(() => {
+    if (!targetEntryId || !targetVisibleInTimeline) return;
+    const scrollKey = `${cityId}:${targetEntryId}`;
+    if (scrolledKeyRef.current === scrollKey) return;
+
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`entry-${targetEntryId}`);
+      if (el) {
+        scrolledKeyRef.current = scrollKey;
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        setHighlightedId(targetEntryId);
+      }
+    }, 80);
+
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedId((curr) => (curr === targetEntryId ? null : curr));
+    }, 2600);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [cityId, targetEntryId, targetVisibleInTimeline]);
 
   const ideas = (entries.data ?? []).filter((e) => e.status === "planned" && e.date_unknown);
   const days = new Map<string, typeof items>();
@@ -162,7 +183,6 @@ function CityPage() {
           <Link
             to="/add/photos"
             search={{
-              city: cityId,
               cityId,
               returnTo: `/city/${cityId}`,
             }}
@@ -213,13 +233,6 @@ function CityPage() {
                 + Add City
                 {!access.canAddCity && <Lock className="size-3" />}
               </button>
-              <Link
-                to="/trip"
-                search={{ overview: "1" }}
-                className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground"
-              >
-                Switch Trip
-              </Link>
             </>
           )}
         </div>
