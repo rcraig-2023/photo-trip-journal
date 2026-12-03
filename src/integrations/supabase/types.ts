@@ -26,6 +26,7 @@ export type Database = {
           place_name: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           confidence?: number | null
           created_at?: string
@@ -65,6 +66,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           country?: string | null
           created_at?: string
@@ -132,6 +134,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           ai_confidence?: number | null
           ai_error?: string | null
@@ -228,6 +231,7 @@ export type Database = {
           user_id: string
           width: number | null
         }
+        ComputedFields: never
         Insert: {
           bytes?: number | null
           captured_at?: string | null
@@ -285,6 +289,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           caption?: string | null
           city_id?: string | null
@@ -339,24 +344,19 @@ export type Database = {
           created_at: string
           display_name: string | null
           id: string
-          tier: string
-          unlocked_trip_ids: string[]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
           id: string
-          tier?: string
-          unlocked_trip_ids?: string[]
           updated_at?: string
         }
         Update: {
           created_at?: string
           display_name?: string | null
           id?: string
-          tier?: string
-          unlocked_trip_ids?: string[]
           updated_at?: string
         }
         Relationships: []
@@ -374,6 +374,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cover_path?: string | null
           created_at?: string
