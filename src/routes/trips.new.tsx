@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Lock } from "lucide-react";
+import { Lock, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
@@ -42,6 +42,12 @@ type Row = {
 };
 
 const emptyRow = (): Row => ({ name: "", country: "", start: "", end: "", lat: null, lng: null });
+
+const UNDERLINE_INPUT_CLASS =
+  "mt-2 h-11 w-full border-b border-rule bg-transparent pb-2 text-base text-foreground outline-none transition-colors focus:border-accent placeholder:text-muted-foreground/45";
+
+const DATE_INPUT_CLASS =
+  "mt-2 h-11 w-full border-b border-rule bg-transparent pb-2 text-base text-foreground outline-none transition-colors focus:border-accent [&::-webkit-calendar-picker-indicator]:h-5 [&::-webkit-calendar-picker-indicator]:w-5 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-70";
 
 function NewTrip() {
   const [title, setTitle] = useState("");
@@ -147,101 +153,160 @@ function NewTrip() {
   }
 
   return (
-    <form onSubmit={save} className="px-6 pt-12">
+    <form onSubmit={save} className="px-6 pt-12 pb-6">
       <span className="eyebrow">New trip</span>
       <input
         required
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         placeholder="Autumn in Europe"
-        className="display mt-6 w-full bg-transparent text-[2.6rem] outline-none placeholder:text-muted-foreground/50"
+        className="display mt-6 w-full border-b border-rule bg-transparent pb-3 text-[2.6rem] outline-none transition-colors focus:border-accent placeholder:text-muted-foreground/50"
       />
-      <div className="mt-8 flex gap-6">
-        <label className="flex-1">
-          <span className="eyebrow">From</span>
-          <input
-            type="date"
-            value={start}
-            onChange={(e) => setStart(e.target.value)}
-            className="mt-2 w-full border-b border-rule bg-transparent pb-2 outline-none"
-          />
-        </label>
-        <label className="flex-1">
-          <span className="eyebrow">To</span>
-          <input
-            type="date"
-            value={end}
-            onChange={(e) => setEnd(e.target.value)}
-            className="mt-2 w-full border-b border-rule bg-transparent pb-2 outline-none"
-          />
-        </label>
-      </div>
 
-      <h2 className="eyebrow mt-12">Cities</h2>
-      {rows.map((r, i) => (
-        <div key={i} className="hairline mt-4 pt-4">
-          <CityAutocomplete
-            value={r.name}
-            onChange={(v) =>
-              setRows(
-                rows.map((x, j) =>
-                  i === j ? { ...x, name: v, country: "", lat: null, lng: null } : x,
-                ),
-              )
-            }
-            onPick={(hit) =>
-              setRows(
-                rows.map((x, j) =>
-                  i === j
-                    ? { ...x, name: hit.name, country: hit.country ?? "", lat: hit.lat, lng: hit.lng }
-                    : x,
-                ),
-              )
-            }
-            placeholder="London"
-            className="display w-full bg-transparent text-2xl outline-none placeholder:text-muted-foreground/40"
-          />
-          {r.country && (
-            <p className="mt-1 text-xs uppercase tracking-[0.14em] text-muted-foreground">
-              {r.country}
-            </p>
-          )}
-          <div className="mt-2 flex gap-4 text-xs text-muted-foreground">
-            <input
-              type="date"
-              value={r.start}
-              onChange={(e) =>
-                setRows(rows.map((x, j) => (i === j ? { ...x, start: e.target.value } : x)))
-              }
-              className="bg-transparent outline-none"
-            />
-            <input
-              type="date"
-              value={r.end}
-              onChange={(e) =>
-                setRows(rows.map((x, j) => (i === j ? { ...x, end: e.target.value } : x)))
-              }
-              className="bg-transparent outline-none"
-            />
-          </div>
+      {/* Destinations / Cities First */}
+      <section className="mt-10">
+        <h2 className="eyebrow">Destinations</h2>
+        <div className="mt-5 space-y-8">
+          {rows.map((r, i) => (
+            <div key={i} className="space-y-5">
+              {rows.length > 1 && (
+                <div className="flex items-center justify-between">
+                  <span className="timecode uppercase tracking-[0.14em]">
+                    Stop {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRows(rows.filter((_, j) => j !== i))}
+                    aria-label={`Remove stop ${i + 1}`}
+                    className="inline-flex items-center gap-1 text-[0.65rem] uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-destructive"
+                  >
+                    <X className="size-3.5" />
+                    <span>Remove</span>
+                  </button>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                <label className="block">
+                  <span className="eyebrow">City</span>
+                  <CityAutocomplete
+                    value={r.name}
+                    onChange={(v) =>
+                      setRows(
+                        rows.map((x, j) =>
+                          i === j ? { ...x, name: v, lat: null, lng: null } : x,
+                        ),
+                      )
+                    }
+                    onPick={(hit) =>
+                      setRows(
+                        rows.map((x, j) =>
+                          i === j
+                            ? {
+                                ...x,
+                                name: hit.name,
+                                country: hit.country ?? x.country,
+                                lat: hit.lat,
+                                lng: hit.lng,
+                              }
+                            : x,
+                        ),
+                      )
+                    }
+                    placeholder="London"
+                    className={UNDERLINE_INPUT_CLASS}
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="eyebrow">Country</span>
+                  <input
+                    type="text"
+                    value={r.country}
+                    onChange={(e) =>
+                      setRows(
+                        rows.map((x, j) =>
+                          i === j ? { ...x, country: e.target.value } : x,
+                        ),
+                      )
+                    }
+                    placeholder="United Kingdom"
+                    className={UNDERLINE_INPUT_CLASS}
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-6">
+                <label className="block">
+                  <span className="eyebrow">From</span>
+                  <input
+                    type="date"
+                    value={r.start}
+                    onChange={(e) =>
+                      setRows(rows.map((x, j) => (i === j ? { ...x, start: e.target.value } : x)))
+                    }
+                    className={DATE_INPUT_CLASS}
+                  />
+                </label>
+                <label className="block">
+                  <span className="eyebrow">To</span>
+                  <input
+                    type="date"
+                    value={r.end}
+                    onChange={(e) =>
+                      setRows(rows.map((x, j) => (i === j ? { ...x, end: e.target.value } : x)))
+                    }
+                    className={DATE_INPUT_CLASS}
+                  />
+                </label>
+              </div>
+            </div>
+          ))}
         </div>
-      ))}
-      <button
-        type="button"
-        onClick={addAnotherCity}
-        className="mt-5 inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.18em] text-accent"
-      >
-        + Another city
-        {!access.isPaid && rows.length >= access.limits.maxCitiesPerTrip && (
-          <Lock className="size-3" />
-        )}
-      </button>
+
+        <button
+          type="button"
+          onClick={addAnotherCity}
+          className="mt-6 inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.18em] text-accent"
+        >
+          <Plus className="size-3.5" />
+          <span>Add Another City</span>
+          {!access.isPaid && rows.length >= access.limits.maxCitiesPerTrip && (
+            <Lock className="size-3" />
+          )}
+        </button>
+      </section>
+
+      {/* Overall Trip Dates After Destinations */}
+      <section className="mt-12">
+        <h2 className="eyebrow">Trip dates</h2>
+        <div className="mt-4 grid grid-cols-2 gap-6">
+          <label className="block">
+            <span className="eyebrow">From</span>
+            <input
+              type="date"
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+              className={DATE_INPUT_CLASS}
+            />
+          </label>
+          <label className="block">
+            <span className="eyebrow">To</span>
+            <input
+              type="date"
+              value={end}
+              onChange={(e) => setEnd(e.target.value)}
+              className={DATE_INPUT_CLASS}
+            />
+          </label>
+        </div>
+      </section>
 
       <button
         disabled={busy}
         className="mt-12 w-full bg-primary py-4 text-xs uppercase tracking-[0.18em] text-primary-foreground disabled:opacity-50"
       >
-        Begin the journal
+        Save Trip
       </button>
 
       <UpgradeDialog

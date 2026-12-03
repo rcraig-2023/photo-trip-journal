@@ -6,10 +6,11 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { DeleteTripDialog } from "@/components/DeleteTripDialog";
+import { PricingComparisonTable } from "@/components/PricingComparisonTable";
 import { Require } from "@/components/Require";
 import { UpgradeDialog } from "@/components/UpgradeDialog";
 import { useSession } from "@/lib/session";
-import { TIER_LIMITS, useTierAccess } from "@/lib/tiers";
+import { TIER_LIMITS, useTierAccess, type AccessTier } from "@/lib/tiers";
 import { useActiveTrip, useTrips, type Trip } from "@/lib/touri";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +47,28 @@ function SettingsPage() {
     await supabase.from("trips").update({ is_active: false }).eq("user_id", user.id);
     await supabase.from("trips").update({ is_active: true }).eq("id", id);
     qc.invalidateQueries();
+  }
+
+  async function handleTierTableAction(targetTier: AccessTier) {
+    if (targetTier === "guest") return;
+    if (!user) {
+      if (targetTier !== "free") {
+        toast.info("Create your free account first to unlock this plan.");
+      }
+      navigate({ to: "/auth" });
+      return;
+    }
+    if (targetTier === "free") return;
+    if (access.isCreator) {
+      await access.updatePlan(targetTier, trip?.id);
+      toast.success(
+        targetTier === "pro"
+          ? "Creator view switched to Yearly Plan ($0)"
+          : "Creator view switched to Single Trip Pass ($0)",
+      );
+      return;
+    }
+    setUpgradeOpen(true);
   }
 
   return (
@@ -97,6 +120,26 @@ function SettingsPage() {
               {access.aiScansUsed} / {access.limits.maxAiScans}
             </span>
           </div>
+        </div>
+
+        {/* Vertical Pricing Comparison Table */}
+        <div className="mt-5 border-t border-rule pt-4">
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <span className="eyebrow">Compare Plans</span>
+            <button
+              type="button"
+              onClick={() => setUpgradeOpen(true)}
+              className="text-[0.65rem] uppercase tracking-[0.14em] text-accent underline underline-offset-4"
+            >
+              Expand full view
+            </button>
+          </div>
+          <PricingComparisonTable
+            currentTier={access.tier}
+            isAuthenticated={access.isAuthenticated}
+            tripTitle={trip?.title}
+            onAction={handleTierTableAction}
+          />
         </div>
 
         {/* Creator Tier Switcher (restricted to app creator account) */}
