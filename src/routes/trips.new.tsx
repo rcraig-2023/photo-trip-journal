@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Lock, Plus, X } from "lucide-react";
+import { Calendar, Lock, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
@@ -41,7 +41,57 @@ type Row = {
   lng: number | null;
 };
 
-const emptyRow = (): Row => ({ name: "", country: "", start: "", end: "", lat: null, lng: null });
+const emptyRow = (start = ""): Row => ({
+  name: "",
+  country: "",
+  start,
+  end: "",
+  lat: null,
+  lng: null,
+});
+
+function deriveTripSpan(rows: Row[]): { startDate: string | null; endDate: string | null } {
+  const starts = rows.map((r) => r.start).filter(Boolean).sort();
+  const ends = rows.map((r) => r.end).filter(Boolean).sort();
+  return {
+    startDate: starts[0] ?? null,
+    endDate: ends[ends.length - 1] ?? null,
+  };
+}
+
+function formatTripSpanSummary(startDate: string | null, endDate: string | null): string | null {
+  if (!startDate && !endDate) return null;
+
+  const fmtShort = (d: Date, withYear: boolean) =>
+    d.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      ...(withYear ? { year: "numeric" } : {}),
+    });
+
+  if (startDate && endDate) {
+    const s = new Date(startDate + "T00:00:00");
+    const e = new Date(endDate + "T00:00:00");
+    if (isNaN(s.getTime()) || isNaN(e.getTime())) return null;
+    const nights = Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24));
+    const sameYear = s.getFullYear() === e.getFullYear();
+    const range =
+      startDate === endDate
+        ? fmtShort(s, true)
+        : `${fmtShort(s, !sameYear)} – ${fmtShort(e, true)}`;
+    if (nights > 0) return `${range} · ${nights} ${nights === 1 ? "night" : "nights"}`;
+    if (nights === 0) return `${range} · Day trip`;
+    return range;
+  }
+
+  if (startDate) {
+    const s = new Date(startDate + "T00:00:00");
+    return isNaN(s.getTime()) ? null : `Starts ${fmtShort(s, true)}`;
+  }
+
+  const e = new Date(endDate! + "T00:00:00");
+  return isNaN(e.getTime()) ? null : `Ends ${fmtShort(e, true)}`;
+}
 
 const UNDERLINE_INPUT_CLASS =
   "mt-2 h-11 w-full border-b border-rule bg-transparent pb-2 text-base text-foreground outline-none transition-colors focus:border-accent placeholder:text-muted-foreground/45";
@@ -51,8 +101,6 @@ const DATE_INPUT_CLASS =
 
 function NewTrip() {
   const [title, setTitle] = useState("");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
   const [rows, setRows] = useState<Row[]>([emptyRow()]);
   const [busy, setBusy] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -60,6 +108,15 @@ function NewTrip() {
   const access = useTierAccess();
   const navigate = useNavigate();
   const qc = useQueryClient();
+
+  const { startDate: derivedStartDate, endDate: derivedEndDate } = useMemo(
+    () => deriveTripSpan(rows),
+    [rows],
+  );
+  const tripSummary = useMemo(
+    () => formatTripSpanSummary(derivedStartDate, derivedEndDate),
+    [derivedStartDate, derivedEndDate],
+  );
 
   function addAnotherCity() {
     if (!access.isPaid && rows.length >= access.limits.maxCitiesPerTrip) {
@@ -71,7 +128,8 @@ function NewTrip() {
       setUpgradeOpen(true);
       return;
     }
-    setRows([...rows, emptyRow()]);
+    const previousEnd = rows[rows.length - 1]?.end ?? "";
+    setRows([...rows, emptyRow(previousEnd)]);
   }
 
   async function save(e: React.FormEvent) {
@@ -97,8 +155,8 @@ function NewTrip() {
     if (!uid) {
       const createdTrip = createGuestTrip({
         title: title.trim(),
-        start_date: start || null,
-        end_date: end || null,
+        start_date: derivedStartDate,
+        end_date: derivedEndDate,
         cities: validCities.map((r) => ({
           name: r.name.trim(),
           country: r.country.trim() || null,
@@ -121,8 +179,8 @@ function NewTrip() {
       .insert({
         user_id: uid,
         title: title.trim(),
-        start_date: start || null,
-        end_date: end || null,
+        start_date: derivedStartDate,
+        end_date: derivedEndDate,
         is_active: true,
       })
       .select()
@@ -269,7 +327,6 @@ function NewTrip() {
           onClick={addAnotherCity}
           className="mt-6 inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.18em] text-accent"
         >
-          <Plus className="size-3.5" />
           <span>Add Another City</span>
           {!access.isPaid && rows.length >= access.limits.maxCitiesPerTrip && (
             <Lock className="size-3" />
@@ -277,34 +334,20 @@ function NewTrip() {
         </button>
       </section>
 
-      {/* Overall Trip Dates After Destinations */}
-      <section className="mt-12">
-        <h2 className="eyebrow">Trip dates</h2>
-        <div className="mt-4 grid grid-cols-2 gap-6">
-          <label className="block">
-            <span className="eyebrow">From</span>
-            <input
-              type="date"
-              value={start}
-              onChange={(e) => setStart(e.target.value)}
-              className={DATE_INPUT_CLASS}
-            />
-          </label>
-          <label className="block">
-            <span className="eyebrow">To</span>
-            <input
-              type="date"
-              value={end}
-              onChange={(e) => setEnd(e.target.value)}
-              className={DATE_INPUT_CLASS}
-            />
-          </label>
-        </div>
-      </section>
+      {tripSummary && (
+        <p className="mt-10 flex items-center gap-2 text-xs tracking-[0.06em] text-muted-foreground">
+          <Calendar className="size-3.5 shrink-0 text-accent" strokeWidth={1.5} />
+          <span>{tripSummary}</span>
+        </p>
+      )}
 
       <button
         disabled={busy}
-        className="mt-12 w-full bg-primary py-4 text-xs uppercase tracking-[0.18em] text-primary-foreground disabled:opacity-50"
+        className={
+          tripSummary
+            ? "mt-4 w-full bg-primary py-4 text-xs uppercase tracking-[0.18em] text-primary-foreground disabled:opacity-50"
+            : "mt-12 w-full bg-primary py-4 text-xs uppercase tracking-[0.18em] text-primary-foreground disabled:opacity-50"
+        }
       >
         Save Trip
       </button>
