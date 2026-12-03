@@ -10,6 +10,8 @@ import { useSession } from "@/lib/session";
 import { syncGuestToSupabase } from "@/lib/uploadQueue";
 
 export const Route = createFileRoute("/auth")({
+  validateSearch: (search: Record<string, unknown>): { mode?: "in" | "up" } =>
+    search["mode"] === "in" || search["mode"] === "up" ? { mode: search["mode"] } : {},
   head: () => ({
     meta: [
       { title: "Sign in — Touri travel diary" },
@@ -22,15 +24,18 @@ export const Route = createFileRoute("/auth")({
         property: "og:description",
         content: "Sign in to Touri to keep your multi-city trips, photos and notes in one journal.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: AuthPage,
 });
 
 function AuthPage() {
+  const search = Route.useSearch();
   const guest = useGuestState();
   const hasGuestMemories = guest.photos.length > 0 || guest.entries.length > 0;
-  const [mode, setMode] = useState<"in" | "up">(hasGuestMemories ? "up" : "in");
+  const [mode, setMode] = useState<"in" | "up">(search.mode ?? (hasGuestMemories ? "up" : "in"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,9 +45,10 @@ function AuthPage() {
 
   useEffect(() => {
     if (!user) return;
+    const userId = user.id;
     let active = true;
     async function syncAndRedirect() {
-      const synced = await syncGuestToSupabase(user!.id);
+      const synced = await syncGuestToSupabase(userId);
       if (synced > 0) {
         toast.success(
           `Synced ${synced} guest ${synced === 1 ? "memory" : "memories"} to your journal.`,

@@ -506,7 +506,7 @@ export function useTierAccess(tripId?: string | null) {
           .update({
             tier: dbTierValue,
             unlocked_trip_ids: nextUnlocked,
-          })
+          } as never)
           .eq("id", user.id);
       } catch {
         // Ignore if migration columns are not applied on remote DB yet
