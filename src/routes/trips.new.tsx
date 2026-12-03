@@ -311,6 +311,7 @@ function NewTrip() {
                   <input
                     type="date"
                     value={r.end}
+                    min={r.start || undefined}
                     onChange={(e) =>
                       setRows(rows.map((x, j) => (i === j ? { ...x, end: e.target.value } : x)))
                     }
