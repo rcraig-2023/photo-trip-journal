@@ -3,13 +3,24 @@ import { useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Camera, CheckCircle, Loader2, Lock, MoreVertical } from "lucide-react";
+import { Camera, CheckCircle, Info, Loader2, Lock, MoreVertical, X } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -292,28 +303,123 @@ function PlanMenu({ entry, size }: { entry: Entry; size: string }) {
   );
 }
 
-function PlanActions({ entry, size = "size-4" }: { entry: Entry; size?: string }) {
+function ActionInfoBubble({ size = "size-3.5" }: { size?: string | undefined }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="What these action icons do"
+          onPointerEnter={(e) => {
+            if (e.pointerType === "mouse") setOpen(true);
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType === "mouse") setOpen(false);
+          }}
+          className="rounded-full p-1 text-muted-foreground transition-colors hover:text-accent focus:text-accent"
+        >
+          <Info className={size} strokeWidth={1.5} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        side="top"
+        sideOffset={6}
+        onPointerEnter={(e) => {
+          if (e.pointerType === "mouse") setOpen(true);
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse") setOpen(false);
+        }}
+        className="w-64 rounded-sm border-rule bg-paper p-3 text-xs leading-relaxed text-foreground shadow-md"
+      >
+        <p className="eyebrow text-[0.6rem] text-accent">Quick log actions</p>
+        <ul className="mt-2 space-y-2">
+          <li className="flex items-start gap-2">
+            <Camera className="mt-0.5 size-3.5 shrink-0 text-accent" strokeWidth={1.75} />
+            <span>
+              <strong className="font-medium">Camera:</strong> Attach a photo to log this memory on your timeline.
+            </span>
+          </li>
+          <li className="flex items-start gap-2">
+            <CheckCircle className="mt-0.5 size-3.5 shrink-0 text-accent" strokeWidth={1.75} />
+            <span>
+              <strong className="font-medium">Checkmark:</strong> Mark this spot as visited without a photo.
+            </span>
+          </li>
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function PlanActions({
+  entry,
+  size = "size-4",
+  showInfoBubble = false,
+}: {
+  entry: Entry;
+  size?: string | undefined;
+  showInfoBubble?: boolean | undefined;
+}) {
   const photo = usePhotoAttach(entry);
   const done = useMarkDone(entry);
   const busy = photo.busy || done.busy;
   return (
-    <span className="flex shrink-0 items-center gap-3 text-accent">
-      {photo.el}
-      {done.review}
-      {busy ? (
-        <Loader2 className={cn(size, "animate-spin")} />
-      ) : (
-        <>
-          <button type="button" onClick={photo.open} aria-label="Add a photo" className="p-1">
-            <Camera className={size} strokeWidth={1.5} />
-          </button>
-          <button type="button" onClick={done.markDone} aria-label="Mark as done" className="p-1">
-            <CheckCircle className={size} strokeWidth={1.5} />
-          </button>
-          <PlanMenu entry={entry} size={size} />
-        </>
-      )}
-    </span>
+    <TooltipProvider delayDuration={150}>
+      <span className="flex shrink-0 items-center gap-2.5 text-accent">
+        {photo.el}
+        {done.review}
+        {busy ? (
+          <Loader2 className={cn(size, "animate-spin")} />
+        ) : (
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={photo.open}
+                  aria-label="Attach a photo to log memory"
+                  className="p-1"
+                >
+                  <Camera className={size} strokeWidth={1.5} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent
+                side="top"
+                className="max-w-52 rounded-sm border border-rule bg-paper px-2.5 py-1.5 text-[0.7rem] leading-snug text-foreground shadow-md"
+              >
+                Attach a photo to log the memory
+              </TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={done.markDone}
+                  aria-label="Mark spot as visited without a photo"
+                  className="p-1"
+                >
+                  <CheckCircle className={size} strokeWidth={1.5} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent
+                side="top"
+                className="max-w-52 rounded-sm border border-rule bg-paper px-2.5 py-1.5 text-[0.7rem] leading-snug text-foreground shadow-md"
+              >
+                Mark spot as visited without a photo
+              </TooltipContent>
+            </Tooltip>
+
+            {showInfoBubble && <ActionInfoBubble />}
+            <PlanMenu entry={entry} size={size} />
+          </>
+        )}
+      </span>
+    </TooltipProvider>
   );
 }
 
@@ -341,24 +447,86 @@ export function GhostEntry({ entry }: { entry: Entry }) {
 
 function IdeaCard({ entry }: { entry: Entry }) {
   return (
-    <div className="flex w-48 shrink-0 snap-start flex-col border border-dashed border-rule px-4 py-3 text-left">
+    <div className="flex w-52 shrink-0 snap-start flex-col border border-dashed border-rule px-4 py-3 text-left">
       <span className="eyebrow">{KIND_LABEL[entry.kind]}</span>
       <span className="display mt-1 line-clamp-2 text-xl leading-tight">{entry.title}</span>
       {entry.place_name && (
         <span className="mt-1 truncate text-xs text-muted-foreground">{entry.place_name}</span>
       )}
       <span className="mt-auto pt-3">
-        <PlanActions entry={entry} />
+        <PlanActions entry={entry} showInfoBubble />
       </span>
     </div>
   );
 }
 
+const SAVED_IDEAS_HELPER_KEY = "touri_saved_ideas_helper_collapsed_v1";
+
 export function SavedIdeas({ entries }: { entries: Entry[] }) {
+  const [helperOpen, setHelperOpen] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    try {
+      return window.localStorage.getItem(SAVED_IDEAS_HELPER_KEY) !== "1";
+    } catch {
+      return true;
+    }
+  });
+
+  function toggleHelper(next: boolean) {
+    setHelperOpen(next);
+    if (typeof window !== "undefined") {
+      try {
+        if (next) window.localStorage.removeItem(SAVED_IDEAS_HELPER_KEY);
+        else window.localStorage.setItem(SAVED_IDEAS_HELPER_KEY, "1");
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }
+
   if (!entries.length) return null;
   return (
     <section className="mt-8">
-      <h2 className="eyebrow px-6">Saved Ideas</h2>
+      <div className="flex items-center justify-between gap-3 px-6">
+        <h2 className="eyebrow">Saved Ideas</h2>
+        <button
+          type="button"
+          onClick={() => toggleHelper(!helperOpen)}
+          aria-expanded={helperOpen}
+          className="inline-flex items-center gap-1 text-[0.65rem] uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-accent"
+        >
+          <Info className="size-3.5 text-accent" strokeWidth={1.5} />
+          <span>{helperOpen ? "Hide tip" : "Icon guide"}</span>
+        </button>
+      </div>
+
+      {helperOpen && (
+        <div className="mx-6 mt-2 flex items-start justify-between gap-3 border border-rule bg-paper/80 px-3 py-2 text-[0.72rem] leading-relaxed text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="inline-flex items-center gap-1.5">
+              <Camera className="size-3.5 shrink-0 text-accent" strokeWidth={1.75} />
+              <span>
+                <strong className="font-medium text-foreground">Camera</strong> attaches a photo to log the memory
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle className="size-3.5 shrink-0 text-accent" strokeWidth={1.75} />
+              <span>
+                <strong className="font-medium text-foreground">Checkmark</strong> marks visited without a photo
+              </span>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => toggleHelper(false)}
+            aria-label="Dismiss helper caption"
+            className="mt-0.5 shrink-0 p-0.5 text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
+
       <div className="mt-3 flex snap-x gap-3 overflow-x-auto px-6 pb-2">
         {entries.map((e) => (
           <IdeaCard key={e.id} entry={e} />

@@ -257,6 +257,14 @@ export function createGuestTrip(input: {
   return trip;
 }
 
+export function activateGuestTrip(tripId: string) {
+  const current = getGuestState();
+  saveGuestState({
+    ...current,
+    trips: current.trips.map((t) => ({ ...t, is_active: t.id === tripId })),
+  });
+}
+
 export function addGuestCity(input: {
   trip_id: string;
   name: string;

@@ -9,6 +9,7 @@ import { PhotoGrid } from "@/components/PhotoGrid";
 import { RankedPlaceCard } from "@/components/RankedPlaceCard";
 import { GhostEntry, ItineraryImporter, SavedIdeas } from "@/components/Planned";
 import { ShareCityGuideDialog } from "@/components/ShareCityGuideDialog";
+import { TripSwitcherDropdown } from "@/components/TripSwitcherDropdown";
 import { UpgradeDialog } from "@/components/UpgradeDialog";
 import { TIER_LIMITS, useTierAccess } from "@/lib/tiers";
 import {
@@ -56,6 +57,26 @@ const FILTERS: { key: Kind | "all"; label: string }[] = [
   { key: "photo", label: "Photos" },
   { key: "restaurant", label: "Restaurants" },
 ];
+
+function parseUtcDayMs(ymd: string): number {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1);
+}
+
+function formatTimelineDayHeading(dayYmd: string, anchorStartDate: string | null): string {
+  const calendarLabel = new Date(dayYmd + "T00:00:00").toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+  });
+  if (!anchorStartDate) return calendarLabel;
+  const dayNumber =
+    Math.round((parseUtcDayMs(dayYmd) - parseUtcDayMs(anchorStartDate)) / 86_400_000) + 1;
+  if (dayNumber >= 1) {
+    return `Day ${dayNumber} · ${calendarLabel}`;
+  }
+  return calendarLabel;
+}
 
 function CityPage() {
   const { cityId } = Route.useParams();
@@ -153,28 +174,40 @@ function CityPage() {
     days.set(k, [...(days.get(k) ?? []), e]);
   }
 
+  const earliestStopStart =
+    (tripCities.data ?? [])
+      .map((c) => c.start_date)
+      .filter((d): d is string => Boolean(d))
+      .sort()[0] ?? null;
+  const firstTimelineDay = [...days.keys()][0] ?? null;
+  const tripAnchorStart =
+    tripForCity?.start_date ??
+    earliestStopStart ??
+    city.data?.start_date ??
+    firstTimelineDay ??
+    null;
+  const tripTitle = tripForCity?.title ?? city.data?.trips?.title ?? "Trip";
+
   return (
     <div>
-      <header className="px-6 pt-12">
-        {isSingleCityTrip ? (
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <span className="eyebrow">
-              {tripForCity?.title ?? city.data?.trips?.title ?? "Current trip"}
-            </span>
+      <header className="px-6 pt-10">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {isSingleCityTrip ? (
+            <Link to="/" className="eyebrow inline-flex items-center gap-1.5 hover:text-accent">
+              ← Back
+            </Link>
+          ) : (
             <Link
               to="/trip"
               search={{ overview: "1" }}
-              className="eyebrow underline underline-offset-4"
+              className="eyebrow inline-flex items-center gap-1.5 hover:text-accent"
             >
-              Switch Trip →
+              ← Back to {tripTitle}
             </Link>
-          </div>
-        ) : (
-          <Link to="/trip" className="eyebrow">
-            ← Trip
-          </Link>
-        )}
-        <h1 className="display mt-5 text-[3.4rem]">{city.data?.name ?? ""}</h1>
+          )}
+          <TripSwitcherDropdown currentTrip={tripForCity} />
+        </div>
+        <h1 className="display mt-6 text-[3.4rem]">{city.data?.name ?? ""}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {city.data?.country ? `${city.data.country} · ` : ""}
           {fmtRange(city.data?.start_date, city.data?.end_date)}
@@ -286,11 +319,7 @@ function CityPage() {
         [...days.entries()].map(([day, list]) => (
         <section key={day} className="mt-10">
           <h2 className="eyebrow px-6">
-            {new Date(day + "T00:00:00").toLocaleDateString("en-US", {
-              weekday: "long",
-              month: "long",
-              day: "numeric",
-            })}
+            {formatTimelineDayHeading(day, tripAnchorStart)}
           </h2>
           <ol className="mt-2">
             {list.map((e) => (

@@ -1,5 +1,6 @@
 import { albumDensity } from "./album";
 import {
+  activateGuestTrip,
   addGuestCity,
   addGuestEntry,
   addGuestPhotoEntry,
@@ -338,6 +339,12 @@ export async function verifyGuestLifecycleAndCleanup() {
       ],
     });
     assert(getGuestState().trips.length === 2, "two trips exist before trip deletion");
+    activateGuestTrip(trip.id);
+    assert(
+      getGuestState().trips.find((t) => t.is_active)?.id === trip.id,
+      "activateGuestTrip switches active guest trip cleanly",
+    );
+    activateGuestTrip(secondTrip.id);
     deleteGuestTrip(secondTrip.id);
     const afterDeleteSecond = getGuestState();
     assert(afterDeleteSecond.trips.length === 1, "second trip deleted");
