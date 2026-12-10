@@ -35,9 +35,13 @@ function AuthPage() {
   const search = Route.useSearch();
   const guest = useGuestState();
   const hasGuestMemories = guest.photos.length > 0 || guest.entries.length > 0;
-  const [mode, setMode] = useState<"in" | "up">(search.mode ?? (hasGuestMemories ? "up" : "in"));
+  const [mode, setMode] = useState<"in" | "up" | "code">(
+    search.mode ?? (hasGuestMemories ? "up" : "in"),
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpInput, setOtpInput] = useState("");
   const [busy, setBusy] = useState(false);
   const { user } = useSession();
   const qc = useQueryClient();
@@ -65,6 +69,66 @@ function AuthPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (mode === "code") {
+      if (!otpSent) {
+        setBusy(true);
+        const { error } = await supabase.auth.signInWithOtp({
+          email: email.trim(),
+          options: { emailRedirectTo: window.location.origin },
+        });
+        setBusy(false);
+        if (error) {
+          toast.error(error.message);
+          return;
+        }
+        setOtpSent(true);
+        toast.success("Check your email for your sign-in code or link.");
+        return;
+      }
+
+      const raw = otpInput.trim();
+      if (!raw) return;
+      setBusy(true);
+      try {
+        if (raw.startsWith("http://") || raw.startsWith("https://")) {
+          const parsed = new URL(raw);
+          const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ""));
+          const accessToken = hashParams.get("access_token");
+          const refreshToken = hashParams.get("refresh_token");
+          if (accessToken && refreshToken) {
+            const { error } = await supabase.auth.setSession({
+              access_token: accessToken,
+              refresh_token: refreshToken,
+            });
+            if (error) throw error;
+            return;
+          }
+          const tokenHash =
+            parsed.searchParams.get("token_hash") ?? parsed.searchParams.get("token");
+          if (tokenHash) {
+            const { error } = await supabase.auth.verifyOtp({
+              token_hash: tokenHash,
+              type: "magiclink",
+            });
+            if (error) throw error;
+            return;
+          }
+        }
+
+        const { error } = await supabase.auth.verifyOtp({
+          email: email.trim(),
+          token: raw,
+          type: "email",
+        });
+        if (error) throw error;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not verify code.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     setBusy(true);
     const fn =
       mode === "in"
@@ -84,15 +148,11 @@ function AuthPage() {
     const isLocalhost =
       window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
     if (isLocalhost) {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo: window.location.origin },
-      });
-      if (error) {
-        toast.error(
-          "Google sign-in requires Lovable Cloud. Please use email & password on localhost.",
-        );
-      }
+      setMode("code");
+      setOtpSent(false);
+      toast.info(
+        "Google OAuth runs on Lovable Cloud — enter your Google email below to sign in with a 1-time email code (or set a password in Settings).",
+      );
       return;
     }
 
@@ -150,25 +210,59 @@ function AuthPage() {
           type="email"
           required
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (otpSent) setOtpSent(false);
+          }}
           className="mt-2 w-full border-b border-rule bg-transparent pb-2 text-lg outline-none focus:border-accent"
           placeholder="you@example.com"
         />
-        <label className="eyebrow mt-8 block">Password</label>
-        <input
-          type="password"
-          required
-          minLength={6}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="mt-2 w-full border-b border-rule bg-transparent pb-2 text-lg outline-none focus:border-accent"
-          placeholder="••••••••"
-        />
+
+        {mode !== "code" ? (
+          <>
+            <label className="eyebrow mt-8 block">Password</label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="mt-2 w-full border-b border-rule bg-transparent pb-2 text-lg outline-none focus:border-accent"
+              placeholder="••••••••"
+            />
+          </>
+        ) : (
+          otpSent && (
+            <>
+              <label className="eyebrow mt-8 block">
+                6-Digit Code (or paste sign-in link from email)
+              </label>
+              <input
+                type="text"
+                required
+                value={otpInput}
+                onChange={(e) => setOtpInput(e.target.value)}
+                className="mt-2 w-full border-b border-rule bg-transparent pb-2 text-lg outline-none focus:border-accent"
+                placeholder="123456 or https://..."
+              />
+              <p className="mt-2 text-xs text-muted-foreground">
+                If your email contains a button/link instead of a 6-digit code, right-click the button → Copy Link Address and paste it above to sign in directly on localhost.
+              </p>
+            </>
+          )
+        )}
+
         <button
           disabled={busy}
           className="mt-10 w-full bg-primary py-4 text-sm uppercase tracking-[0.18em] text-primary-foreground disabled:opacity-50"
         >
-          {mode === "in" ? "Sign in" : "Create free account"}
+          {mode === "code"
+            ? otpSent
+              ? "Verify & Sign in"
+              : "Email me a sign-in code"
+            : mode === "in"
+              ? "Sign in"
+              : "Create free account"}
         </button>
         <button
           type="button"
@@ -177,13 +271,41 @@ function AuthPage() {
         >
           Continue with Google
         </button>
-        <button
-          type="button"
-          onClick={() => setMode(mode === "in" ? "up" : "in")}
-          className="mt-6 w-full text-xs text-muted-foreground underline underline-offset-4"
-        >
-          {mode === "in" ? "No account yet? Create one" : "Already have an account? Sign in"}
-        </button>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+          {mode !== "code" ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setMode(mode === "in" ? "up" : "in")}
+                className="underline underline-offset-4 hover:text-foreground"
+              >
+                {mode === "in" ? "No account yet? Create one" : "Already have an account? Sign in"}
+              </button>
+              <span>·</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("code");
+                  setOtpSent(false);
+                }}
+                className="underline underline-offset-4 hover:text-foreground"
+              >
+                Sign in with email code
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setMode("in");
+                setOtpSent(false);
+              }}
+              className="underline underline-offset-4 hover:text-foreground"
+            >
+              Back to email & password sign-in
+            </button>
+          )}
+        </div>
       </form>
     </div>
   );

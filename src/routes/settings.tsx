@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Lock, Sparkles, Trash2 } from "lucide-react";
+import { KeyRound, Lock, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
@@ -39,8 +39,26 @@ function SettingsPage() {
   const access = useTierAccess(trip?.id);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [tripToDelete, setTripToDelete] = useState<Pick<Trip, "id" | "title"> | null>(null);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
   const navigate = useNavigate();
   const qc = useQueryClient();
+
+  async function savePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPassword.length < 6 || savingPassword) return;
+    setSavingPassword(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setSavingPassword(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setNewPassword("");
+    setPasswordOpen(false);
+    toast.success("Password saved — you can now sign in with email & password anywhere.");
+  }
 
   async function activate(id: string) {
     if (!user) return;
@@ -233,6 +251,51 @@ function SettingsPage() {
       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
         Add Touri to your home screen from your browser's share menu to open it like an app.
       </p>
+
+      {user && (
+        <section className="mt-12 border-t border-rule pt-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <div>
+              <h2 className="eyebrow inline-flex items-center gap-1.5">
+                <KeyRound className="size-3.5 text-accent" /> Password Sign-In
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                Signed in with Google? Set a password so you can also sign into {user.email} with email & password (including on localhost).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPasswordOpen((v) => !v)}
+              className="eyebrow shrink-0 text-accent underline underline-offset-4"
+            >
+              {passwordOpen ? "Cancel" : "Set / update password"}
+            </button>
+          </div>
+          {passwordOpen && (
+            <form onSubmit={savePassword} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+              <label className="flex-1">
+                <span className="eyebrow block text-[0.62rem]">New password (6+ characters)</span>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="mt-1.5 h-10 w-full border-b border-rule bg-transparent pb-1.5 text-sm outline-none focus:border-accent"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={savingPassword || newPassword.length < 6}
+                className="bg-primary px-5 py-2.5 text-xs uppercase tracking-[0.16em] text-primary-foreground disabled:opacity-50"
+              >
+                {savingPassword ? "Saving…" : "Save password"}
+              </button>
+            </form>
+          )}
+        </section>
+      )}
 
       {user ? (
         <button
