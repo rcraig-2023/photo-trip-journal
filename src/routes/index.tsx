@@ -8,7 +8,7 @@ import { useSession } from "@/lib/session";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { Require } from "@/components/Require";
-import { useActiveTrip, useCities } from "@/lib/touri";
+import { useTrips } from "@/lib/touri";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -42,21 +42,13 @@ function HomeEntry() {
   const { user } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { trip, isLoading } = useActiveTrip();
-  const cities = useCities(trip?.id);
+  const trips = useTrips();
+  const hasTrips = (trips.data?.length ?? 0) > 0;
 
   useEffect(() => {
-    if (isLoading || !trip || cities.isLoading) return;
-    if (cities.data?.length === 1 && cities.data[0]) {
-      navigate({
-        to: "/city/$cityId",
-        params: { cityId: cities.data[0].id },
-        replace: true,
-      });
-    } else {
-      navigate({ to: "/trip", search: {}, replace: true });
-    }
-  }, [isLoading, trip, cities.isLoading, cities.data, navigate]);
+    if (trips.isLoading || !hasTrips) return;
+    navigate({ to: "/trip", replace: true });
+  }, [trips.isLoading, hasTrips, navigate]);
 
   async function signOut() {
     await qc.cancelQueries();
@@ -107,11 +99,11 @@ function HomeEntry() {
     </div>
   );
 
-  if (isLoading || (trip && cities.isLoading) || trip) {
+  if (trips.isLoading || hasTrips) {
     return (
       <>
         {accountHeader}
-        <div className="px-6 py-10 eyebrow">Opening your journal…</div>
+        <div className="px-6 py-10 eyebrow">Opening your trips…</div>
       </>
     );
   }

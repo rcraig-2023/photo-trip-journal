@@ -168,8 +168,7 @@ function NewTrip() {
       });
       await qc.invalidateQueries();
       setBusy(false);
-      navigate({ to: "/trip", search: { overview: undefined } });
-      void createdTrip;
+      navigate({ to: "/trip/$tripId", params: { tripId: createdTrip.id }, search: {} });
       return;
     }
 
@@ -207,7 +206,7 @@ function NewTrip() {
 
     await qc.invalidateQueries();
     setBusy(false);
-    navigate({ to: "/trip", search: { overview: undefined } });
+    navigate({ to: "/trip/$tripId", params: { tripId: trip.id }, search: {} });
   }
 
   return (

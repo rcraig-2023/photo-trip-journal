@@ -12,6 +12,7 @@ export type Trip = {
   start_date: string | null;
   end_date: string | null;
   is_active: boolean;
+  created_at?: string | null | undefined;
 };
 
 export type City = {
@@ -142,6 +143,35 @@ export function fmtRange(start?: string | null, end?: string | null) {
   return `${s.toLocaleDateString("en-US", opts)} – ${e.toLocaleDateString("en-US", opts)}`;
 }
 
+export function fmtRangeWithYear(start?: string | null, end?: string | null) {
+  if (!start && !end) return "";
+  if (!start && end) {
+    const e = new Date(end + "T00:00:00");
+    return e.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  }
+  const s = new Date(start! + "T00:00:00");
+  if (!end || start === end) {
+    return s.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  }
+  const e = new Date(end + "T00:00:00");
+  if (s.getFullYear() === e.getFullYear()) {
+    if (s.getMonth() === e.getMonth()) {
+      return `${s.toLocaleDateString("en-US", { month: "short", day: "numeric" })}–${e.getDate()}, ${e.getFullYear()}`;
+    }
+    return `${s.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${e.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+  }
+  return `${s.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} – ${e.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+}
+
+export function sortTripsNewestFirst(trips: Trip[]): Trip[] {
+  return trips.slice().sort((a, b) => {
+    const keyA = a.start_date ?? a.end_date ?? (a.created_at ? a.created_at.slice(0, 10) : "9999-12-31");
+    const keyB = b.start_date ?? b.end_date ?? (b.created_at ? b.created_at.slice(0, 10) : "9999-12-31");
+    if (keyA !== keyB) return keyB.localeCompare(keyA);
+    return (b.created_at ?? "").localeCompare(a.created_at ?? "");
+  });
+}
+
 export function fmtTime(iso: string) {
   return new Date(iso).toLocaleTimeString("en-US", {
     hour: "2-digit",
@@ -185,6 +215,12 @@ export function useActiveTrip() {
   const trips = useTrips();
   const active = trips.data?.find((t) => t.is_active) ?? trips.data?.[0] ?? null;
   return { ...trips, trip: active };
+}
+
+export function useTrip(tripId?: string | null) {
+  const trips = useTrips();
+  const found = tripId ? (trips.data?.find((t) => t.id === tripId) ?? null) : null;
+  return { ...trips, trip: found };
 }
 
 export function useCities(tripId?: string | null) {

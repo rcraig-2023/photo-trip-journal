@@ -256,10 +256,12 @@ export function Album({
       <div className="album-toolbar sticky top-0 z-20 border-b border-rule bg-paper/95 backdrop-blur print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-8">
           <Link
-            to="/trip"
-            className="inline-flex items-center gap-2 text-xs uppercase text-muted-foreground"
+            to="/trip/$tripId"
+            params={{ tripId: trip.id }}
+            search={{}}
+            className="inline-flex items-center gap-2 text-xs uppercase text-muted-foreground hover:text-foreground"
           >
-            <ArrowLeft size={16} /> Trip
+            <ArrowLeft size={16} /> {trip.title}
           </Link>
           <div role="group" aria-label="Album layout" className="flex max-w-full flex-wrap gap-1">
             {MODES.map((option) => (

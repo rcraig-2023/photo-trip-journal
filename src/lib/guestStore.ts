@@ -195,7 +195,8 @@ export function ensureGuestTripAndCity(): { trip: Trip; city: City | null } {
     return { trip: existingTrip, city: existingCity };
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const nowIso = new Date().toISOString();
+  const today = nowIso.slice(0, 10);
   const trip: Trip = {
     id: `guest-trip-${crypto.randomUUID()}`,
     title: "My Trip Journal",
@@ -203,6 +204,7 @@ export function ensureGuestTripAndCity(): { trip: Trip; city: City | null } {
     start_date: today,
     end_date: null,
     is_active: true,
+    created_at: nowIso,
   };
   saveGuestState({
     ...current,
@@ -233,6 +235,7 @@ export function createGuestTrip(input: {
     start_date: input.start_date,
     end_date: input.end_date,
     is_active: true,
+    created_at: new Date().toISOString(),
   };
   const nextTrips = [
     trip,

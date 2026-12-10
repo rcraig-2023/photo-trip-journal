@@ -52,8 +52,7 @@ export function TripSwitcherDropdown({
   async function selectTrip(targetId: string) {
     if (switchingId) return;
     if (targetId === activeTrip.id) {
-      // Clear ?overview=1 so single-city trips open straight to their timeline
-      navigate({ to: "/trip", search: {} });
+      navigate({ to: "/trip/$tripId", params: { tripId: targetId }, search: {} });
       return;
     }
 
@@ -79,8 +78,8 @@ export function TripSwitcherDropdown({
       }
 
       await qc.invalidateQueries();
-      // Navigate to /trip without ?overview=1 so single-city trips auto-redirect to /city/$cityId
-      navigate({ to: "/trip", search: {} });
+      // Navigate straight to /trip/$tripId (which auto-redirects single-city trips to /city/$cityId)
+      navigate({ to: "/trip/$tripId", params: { tripId: targetId }, search: {} });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not switch to that trip.");
@@ -157,6 +156,15 @@ export function TripSwitcherDropdown({
           })}
 
           <DropdownMenuSeparator className="my-1.5 bg-rule" />
+
+          <DropdownMenuItem
+            onSelect={() => {
+              navigate({ to: "/trip" });
+            }}
+            className="flex cursor-pointer items-center justify-between gap-2 px-2.5 py-2 text-xs uppercase tracking-[0.14em] text-muted-foreground focus:text-foreground"
+          >
+            <span>All Trips Timeline →</span>
+          </DropdownMenuItem>
 
           <DropdownMenuItem
             onSelect={handleStartAnotherTrip}

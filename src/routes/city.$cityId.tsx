@@ -1,8 +1,10 @@
-import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
+import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Lock, Share2 } from "lucide-react";
+import { Lock, Share2, Trash2 } from "lucide-react";
 import { AddCityDialog } from "@/components/AddCityDialog";
 import { AppShell } from "@/components/AppShell";
+import { DeleteTripDialog } from "@/components/DeleteTripDialog";
 import { EditorialPhotoMosaic } from "@/components/EditorialPhotoMosaic";
 import { Require } from "@/components/Require";
 import { PhotoGrid } from "@/components/PhotoGrid";
@@ -11,6 +13,9 @@ import { GhostEntry, ItineraryImporter, SavedIdeas } from "@/components/Planned"
 import { ShareCityGuideDialog } from "@/components/ShareCityGuideDialog";
 import { TripSwitcherDropdown } from "@/components/TripSwitcherDropdown";
 import { UpgradeDialog } from "@/components/UpgradeDialog";
+import { supabase } from "@/integrations/supabase/client";
+import { activateGuestTrip } from "@/lib/guestStore";
+import { useSession } from "@/lib/session";
 import { TIER_LIMITS, useTierAccess } from "@/lib/tiers";
 import {
   fmtRange,
@@ -22,6 +27,7 @@ import {
   usePendingCount,
   useTrips,
   type Kind,
+  type Trip,
 } from "@/lib/touri";
 import { cn } from "@/lib/utils";
 
@@ -81,6 +87,9 @@ function formatTimelineDayHeading(dayYmd: string, anchorStartDate: string | null
 
 function CityPage() {
   const { cityId } = Route.useParams();
+  const { user } = useSession();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
   const city = useCity(cityId);
   const { trip: activeTrip } = useActiveTrip();
   const allTrips = useTrips();
@@ -96,11 +105,37 @@ function CityPage() {
   const [addCityOpen, setAddCityOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
+  const [tripToDelete, setTripToDelete] = useState<Pick<Trip, "id" | "title"> | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const scrolledKeyRef = useRef<string | null>(null);
   const hash = useLocation({ select: (l) => l.hash });
 
   const isSingleCityTrip = (tripCities.data?.length ?? 0) === 1;
+
+  // Keep global '+' quick-add context aligned with the trip currently being viewed
+  useEffect(() => {
+    if (!tripForCity || tripForCity.is_active) return;
+    const targetTripId = tripForCity.id;
+    let cancelled = false;
+    async function syncActive() {
+      if (!user || targetTripId.startsWith("guest-")) {
+        activateGuestTrip(targetTripId);
+        if (!cancelled) await qc.invalidateQueries();
+        return;
+      }
+      try {
+        await supabase.from("trips").update({ is_active: false }).eq("user_id", user.id);
+        await supabase.from("trips").update({ is_active: true }).eq("id", targetTripId);
+        if (!cancelled) await qc.invalidateQueries();
+      } catch {
+        // Ignore background sync errors
+      }
+    }
+    void syncActive();
+    return () => {
+      cancelled = true;
+    };
+  }, [tripForCity, user, qc]);
 
   const shareableEntries = (entries.data ?? [])
     .filter(
@@ -195,14 +230,20 @@ function CityPage() {
       <header className="px-6 pt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {isSingleCityTrip ? (
-            <span className="eyebrow">Touri</span>
-          ) : (
+            <Link to="/trip" className="eyebrow inline-flex items-center gap-1.5 hover:text-accent">
+              ← All Trips
+            </Link>
+          ) : tripForCity ? (
             <Link
-              to="/trip"
-              search={{ overview: "1" }}
+              to="/trip/$tripId"
+              params={{ tripId: tripForCity.id }}
               className="eyebrow inline-flex items-center gap-1.5 hover:text-accent"
             >
               ← Back to {tripTitle}
+            </Link>
+          ) : (
+            <Link to="/trip" className="eyebrow inline-flex items-center gap-1.5 hover:text-accent">
+              ← All Trips
             </Link>
           )}
           <TripSwitcherDropdown currentTrip={tripForCity} />
@@ -266,10 +307,29 @@ function CityPage() {
                 + Add City
                 {!access.canAddCity && <Lock className="size-3" />}
               </button>
+              <button
+                type="button"
+                onClick={() => setTripToDelete({ id: tripForCity.id, title: tripForCity.title })}
+                className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-destructive"
+              >
+                <Trash2 className="size-3.5" />
+                <span>Delete trip</span>
+              </button>
             </>
           )}
         </div>
       </header>
+
+      <DeleteTripDialog
+        open={tripToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setTripToDelete(null);
+        }}
+        trip={tripToDelete}
+        onDeleted={() => {
+          navigate({ to: "/trip" });
+        }}
+      />
 
       <ShareCityGuideDialog
         open={shareOpen}

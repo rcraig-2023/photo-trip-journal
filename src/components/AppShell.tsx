@@ -243,7 +243,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="grid grid-cols-5 items-center px-2 pt-2">
           <NavItem
             to={trip ? "/trip" : "/"}
-            label="Trip"
+            label="Trips"
             icon={Compass}
             isActive={
               pathname === "/" ||
