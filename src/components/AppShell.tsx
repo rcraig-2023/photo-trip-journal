@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 
 const ADD_OPTIONS = [
   { kind: "photos", label: "Photos", hint: "Pick from your camera roll", icon: Camera },
-  { kind: "jot", label: "Jot", hint: "A few lines, right now", icon: PenLine },
+  { kind: "jot", label: "Note", hint: "A few lines, right now", icon: PenLine },
   { kind: "landmark", label: "Landmark", hint: "A place you stood in front of", icon: MapPin },
   { kind: "restaurant", label: "Restaurant", hint: "Something you ate", icon: UtensilsCrossed },
 ] as const;

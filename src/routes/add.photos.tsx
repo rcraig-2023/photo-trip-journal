@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -7,7 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { Require } from "@/components/Require";
 import { UpgradeDialog } from "@/components/UpgradeDialog";
 import { TIER_LIMITS, useTierAccess } from "@/lib/tiers";
-import { useActiveTrip, useCities } from "@/lib/touri";
+import { useActiveTrip, useCities, useCity } from "@/lib/touri";
 import { enqueuePhotos, onQueueChange, useUploadQueue } from "@/lib/uploadQueue";
 import { cn } from "@/lib/utils";
 
@@ -54,7 +54,7 @@ const PHASE_COPY: Record<string, string> = {
 };
 
 function AddPhotos() {
-  const { city: cityParam, cityId: cityIdParam } = Route.useSearch();
+  const { city: cityParam, cityId: cityIdParam, returnTo } = Route.useSearch();
   const cityFromContext = cityIdParam ?? cityParam;
   const { trip } = useActiveTrip();
   const cities = useCities(trip?.id);
@@ -69,8 +69,24 @@ function AddPhotos() {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
+  const router = useRouter();
   const qc = useQueryClient();
   const queue = useUploadQueue();
+
+  const returnCityId = cityFromContext ?? returnTo?.match(/^\/city\/([^/#?]+)/)?.[1] ?? null;
+  const fallbackReturnCity = useCity(returnCityId ?? undefined);
+  const returnCityName =
+    (returnCityId ? cities.data?.find((c) => c.id === returnCityId)?.name : null) ??
+    fallbackReturnCity.data?.name ??
+    null;
+
+  function handleBack() {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.history.back();
+    } else {
+      navigate({ to: "/" });
+    }
+  }
 
   useEffect(() => {
     onQueueChange(() => qc.invalidateQueries());
@@ -134,8 +150,34 @@ function AddPhotos() {
   }
 
   return (
-    <div className="px-6 pt-12">
-      <span className="eyebrow">Add</span>
+    <div className="px-6 pt-10 pb-6">
+      <div className="mb-6">
+        {returnCityId ? (
+          <Link
+            to="/city/$cityId"
+            params={{ cityId: returnCityId }}
+            className="eyebrow inline-flex items-center gap-1.5 hover:text-accent"
+          >
+            {returnCityName ? `← Back to ${returnCityName}` : "← Back"}
+          </Link>
+        ) : returnTo ? (
+          <Link
+            to={returnTo}
+            className="eyebrow inline-flex items-center gap-1.5 hover:text-accent"
+          >
+            ← Back
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={handleBack}
+            className="eyebrow inline-flex items-center gap-1.5 hover:text-accent"
+          >
+            ← Back
+          </button>
+        )}
+      </div>
+      <span className="eyebrow block">Add</span>
       <h1 className="display mt-5 text-[2.8rem]">Photos from your phone</h1>
       <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
         Select as many as you like. Touri shrinks them so they travel light, sorts them by the time

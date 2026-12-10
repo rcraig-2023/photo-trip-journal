@@ -115,7 +115,7 @@ export function AddCityDialog({
             Add a city chapter
           </DialogTitle>
           <DialogDescription className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Add the next destination in your current trip so you can group its photos, jots, and places into its own chapter.
+            Add the next destination in your current trip so you can group its photos, notes, and places into its own chapter.
           </DialogDescription>
         </DialogHeader>
 
@@ -188,3 +188,4 @@ export function AddCityDialog({
     </Dialog>
   );
 }
+

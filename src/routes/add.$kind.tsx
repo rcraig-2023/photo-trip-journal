@@ -1,5 +1,5 @@
 import { fetchGoogleRatings } from "@/lib/ai.functions";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { Require } from "@/components/Require";
 import { addGuestEntry } from "@/lib/guestStore";
-import { useActiveTrip, useCities, type Kind } from "@/lib/touri";
+import { useActiveTrip, useCities, useCity, type Kind } from "@/lib/touri";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/add/$kind")({
@@ -25,9 +25,9 @@ export const Route = createFileRoute("/add/$kind")({
   head: () => ({
     meta: [
       { title: "New entry — Touri" },
-      { name: "description", content: "Write a jot or note a landmark or restaurant." },
+      { name: "description", content: "Write a note or log a landmark or restaurant." },
       { property: "og:title", content: "New entry — Touri" },
-      { property: "og:description", content: "Write a jot or note a landmark or restaurant." },
+      { property: "og:description", content: "Write a note or log a landmark or restaurant." },
     ],
   }),
   component: () => (
@@ -40,7 +40,7 @@ export const Route = createFileRoute("/add/$kind")({
 });
 
 const COPY: Record<string, { heading: string; titlePh: string; bodyPh: string }> = {
-  jot: { heading: "A few lines", titlePh: "", bodyPh: "Walked along the Thames…" },
+  jot: { heading: "A note", titlePh: "", bodyPh: "Walked along the Thames…" },
   landmark: { heading: "A landmark", titlePh: "Tower Bridge", bodyPh: "What it felt like…" },
   restaurant: { heading: "A restaurant", titlePh: "Dishoom", bodyPh: "What you ate…" },
 };
@@ -80,7 +80,23 @@ function AddEntry() {
   const [busy, setBusy] = useState(false);
   const touchedWhen = useRef(false);
   const navigate = useNavigate();
+  const router = useRouter();
   const qc = useQueryClient();
+
+  const returnCityId = initialCityId ?? returnTo?.match(/^\/city\/([^/#?]+)/)?.[1] ?? null;
+  const fallbackReturnCity = useCity(returnCityId ?? undefined);
+  const returnCityName =
+    (returnCityId ? cities.data?.find((c) => c.id === returnCityId)?.name : null) ??
+    fallbackReturnCity.data?.name ??
+    null;
+
+  function handleBack() {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.history.back();
+    } else {
+      navigate({ to: "/" });
+    }
+  }
 
   const chosenCity = cityId ?? cities.data?.[0]?.id ?? null;
   const city = cities.data?.find((c) => c.id === chosenCity) ?? null;
@@ -178,8 +194,34 @@ function AddEntry() {
   }
 
   return (
-    <div className="px-6 pt-12">
-      <span className="eyebrow">{copy.heading}</span>
+    <div className="px-6 pt-10 pb-6">
+      <div className="mb-6">
+        {returnCityId ? (
+          <Link
+            to="/city/$cityId"
+            params={{ cityId: returnCityId }}
+            className="eyebrow inline-flex items-center gap-1.5 hover:text-accent"
+          >
+            {returnCityName ? `← Back to ${returnCityName}` : "← Back"}
+          </Link>
+        ) : returnTo ? (
+          <Link
+            to={returnTo}
+            className="eyebrow inline-flex items-center gap-1.5 hover:text-accent"
+          >
+            ← Back
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={handleBack}
+            className="eyebrow inline-flex items-center gap-1.5 hover:text-accent"
+          >
+            ← Back
+          </button>
+        )}
+      </div>
+      <span className="eyebrow block">{copy.heading}</span>
       {k !== "jot" && (
         <input
           value={title}
@@ -286,7 +328,7 @@ function AddEntry() {
         disabled={busy || (!body.trim() && !title.trim())}
         className="mt-10 w-full bg-primary py-4 text-xs uppercase tracking-[0.18em] text-primary-foreground disabled:opacity-40"
       >
-        Add to the journal
+        Add to Trip
       </button>
     </div>
   );

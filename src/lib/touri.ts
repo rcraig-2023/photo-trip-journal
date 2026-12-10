@@ -126,7 +126,7 @@ export function useDirectoryPlaces() {
 
 export const KIND_LABEL: Record<Kind, string> = {
   photo: "Photos",
-  jot: "Jot",
+  jot: "Note",
   landmark: "Landmark",
   restaurant: "Restaurant",
 };

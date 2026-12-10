@@ -30,12 +30,12 @@ export const Route = createFileRoute("/city/$cityId")({
       { title: "City chapter — Touri" },
       {
         name: "description",
-        content: "A day-by-day timeline of photos, jots, landmarks and meals in this city.",
+        content: "A day-by-day timeline of photos, notes, landmarks and meals in this city.",
       },
       { property: "og:title", content: "City chapter — Touri" },
       {
         property: "og:description",
-        content: "A day-by-day timeline of photos, jots, landmarks and meals in this city.",
+        content: "A day-by-day timeline of photos, notes, landmarks and meals in this city.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -52,7 +52,7 @@ export const Route = createFileRoute("/city/$cityId")({
 
 const FILTERS: { key: Kind | "all"; label: string }[] = [
   { key: "all", label: "All" },
-  { key: "jot", label: "Jots" },
+  { key: "jot", label: "Notes" },
   { key: "landmark", label: "Landmarks" },
   { key: "photo", label: "Photos" },
   { key: "restaurant", label: "Restaurants" },
@@ -346,7 +346,9 @@ function CityPage() {
                   >
                     <span className="timecode w-12 shrink-0 pt-1">{fmtTime(e.occurred_at)}</span>
                     <div className="min-w-0 flex-1">
-                      {e.kind !== "jot" && (
+                      {e.kind === "jot" ? (
+                        <span className="eyebrow mb-1 block">Note</span>
+                      ) : (
                         <h3 className="display text-[1.75rem] leading-tight">
                           {e.title ?? "Untitled"}
                         </h3>
@@ -387,7 +389,7 @@ function CityPage() {
 
       {!items.length && (
         <p className="px-6 py-16 text-sm text-muted-foreground">
-          This chapter is still blank. Tap + to add photos, a jot, a landmark or a meal.
+          This chapter is still blank. Tap + to add photos, a note, a landmark or a meal.
         </p>
       )}
     </div>

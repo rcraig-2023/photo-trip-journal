@@ -222,7 +222,7 @@ function Today() {
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="display text-2xl">
-                            {e.title ?? (e.kind === "jot" ? "Jot" : "Untitled")}
+                            {e.title ?? (e.kind === "jot" ? "Note" : "Untitled")}
                           </p>
                           {e.body && (
                             <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
@@ -244,7 +244,7 @@ function Today() {
               ))
           ) : (
             <li className="px-6 text-sm text-muted-foreground">
-              Nothing today yet. Tap + to add photos or a jot.
+              Nothing today yet. Tap + to add photos or a note.
             </li>
           )}
         </ul>

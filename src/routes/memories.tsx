@@ -66,7 +66,7 @@ export const Route = createFileRoute("/memories")({
 const FILTERS: { key: Kind | "all"; label: string }[] = [
   { key: "all", label: "All" },
   { key: "photo", label: "Photos" },
-  { key: "jot", label: "Jots" },
+  { key: "jot", label: "Notes" },
   { key: "landmark", label: "Landmarks" },
   { key: "restaurant", label: "Restaurants" },
 ];
@@ -154,7 +154,7 @@ function MemoriesPage() {
                     · {fmtTime(e.occurred_at)}
                   </span>
                   <h2 className="display mt-1 text-2xl">
-                    {e.title ?? (e.kind === "jot" ? "Jot" : "Untitled")}
+                    {e.title ?? (e.kind === "jot" ? "Note" : "Untitled")}
                   </h2>
                   {e.body && (
                     <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{e.body}</p>
@@ -657,7 +657,7 @@ function InboxItem({ entry, onComplete }: { entry: Entry; onComplete?: () => voi
                   kind === k && "border-accent text-accent",
                 )}
               >
-                {k}
+                {k === "jot" ? "note" : k}
               </button>
             ))}
           </div>
