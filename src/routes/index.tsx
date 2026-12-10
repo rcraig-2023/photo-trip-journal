@@ -9,6 +9,7 @@ import { AppShell } from "@/components/AppShell";
 import { Require } from "@/components/Require";
 import { PhotoGrid } from "@/components/PhotoGrid";
 import { RankedPlaceCard } from "@/components/RankedPlaceCard";
+import { TripSwitcherDropdown } from "@/components/TripSwitcherDropdown";
 import {
   fmtDay,
   fmtRange,
@@ -162,12 +163,17 @@ function Today() {
   return (
     <div>
       {accountHeader}
-      <header className="px-6 pt-12">
-        <div className="flex items-baseline justify-between">
+      <header className="px-6 pt-10">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="eyebrow">{fmtDay(today.toISOString())}</span>
-          <Link to="/settings" className="eyebrow underline underline-offset-4">
-            Settings
-          </Link>
+          <div className="flex items-center gap-3">
+            <TripSwitcherDropdown currentTrip={trip} />
+            {!user && (
+              <Link to="/settings" className="eyebrow underline underline-offset-4">
+                Settings
+              </Link>
+            )}
+          </div>
         </div>
         <h1 className="display mt-6 text-[3.2rem]">{currentCity?.name ?? trip.title}</h1>
         <p className="mt-2 text-sm text-muted-foreground">

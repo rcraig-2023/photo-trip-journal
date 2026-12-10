@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Loader2, Lock, Plus } from "lucide-react";
+import { Check, ChevronDown, Compass, Loader2, Lock, Plus } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -109,7 +109,9 @@ export function TripSwitcherDropdown({
           >
             {switchingId ? (
               <Loader2 className="size-3.5 shrink-0 animate-spin text-accent" />
-            ) : null}
+            ) : (
+              <Compass className="size-3.5 shrink-0 text-accent" strokeWidth={1.5} />
+            )}
             <span className="truncate font-medium">{activeTrip.title}</span>
             <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
           </button>
