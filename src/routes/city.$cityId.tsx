@@ -19,6 +19,7 @@ import {
   useCities,
   useCity,
   useEntries,
+  usePendingCount,
   useTrips,
   type Kind,
 } from "@/lib/touri";
@@ -89,6 +90,7 @@ function CityPage() {
   const tripCities = useCities(tripId);
   const access = useTierAccess(tripId);
   const entries = useEntries({ cityId });
+  const pending = usePendingCount();
   const [filter, setFilter] = useState<Kind | "all">("all");
   const [shareOpen, setShareOpen] = useState(false);
   const [addCityOpen, setAddCityOpen] = useState(false);
@@ -193,9 +195,7 @@ function CityPage() {
       <header className="px-6 pt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {isSingleCityTrip ? (
-            <Link to="/" className="eyebrow inline-flex items-center gap-1.5 hover:text-accent">
-              ← Back
-            </Link>
+            <span className="eyebrow">Touri</span>
           ) : (
             <Link
               to="/trip"
@@ -295,6 +295,18 @@ function CityPage() {
         reason={upgradeReason}
       />
 
+
+      {!!pending.data && (
+        <Link
+          to="/memories"
+          className="mx-6 mt-8 flex items-baseline justify-between border-y border-rule py-4 transition-colors hover:border-accent"
+        >
+          <span className="display text-xl">
+            {pending.data} new {pending.data === 1 ? "memory" : "memories"} waiting
+          </span>
+          <span className="eyebrow text-accent">Sort →</span>
+        </Link>
+      )}
 
       <SavedIdeas entries={ideas} />
 

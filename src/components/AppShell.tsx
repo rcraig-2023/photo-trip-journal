@@ -3,12 +3,14 @@ import { useState, type ReactNode } from "react";
 import {
   Camera,
   Compass,
+  Images,
   Lock,
   MapPin,
   PenLine,
   Plane,
   Plus,
   Sparkles,
+  UserRound,
   UtensilsCrossed,
   X,
 } from "lucide-react";
@@ -55,12 +57,22 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="font-medium text-foreground">Guest preview</span> · {access.photosUsed}/
             {TIER_LIMITS.guest.maxPhotos} local photos
           </span>
-          <Link
-            to="/auth"
-            className="shrink-0 text-[0.68rem] font-medium uppercase tracking-[0.14em] text-accent underline underline-offset-4"
-          >
-            Sign up free to save →
-          </Link>
+          <div className="flex shrink-0 items-center gap-3">
+            <Link
+              to="/auth"
+              search={{ mode: "in" }}
+              className="text-[0.68rem] font-medium uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground"
+            >
+              Sign in
+            </Link>
+            <Link
+              to="/auth"
+              search={{ mode: "up" }}
+              className="text-[0.68rem] font-medium uppercase tracking-[0.14em] text-accent underline underline-offset-4"
+            >
+              Sign up free →
+            </Link>
+          </div>
         </div>
       ) : (
         !access.isPaid && (
@@ -227,10 +239,24 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-2xl border-t border-rule bg-paper/95 backdrop-blur safe-bottom">
+      <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-2xl border-t border-rule bg-paper/95 backdrop-blur safe-bottom print:hidden">
         <div className="grid grid-cols-5 items-center px-2 pt-2">
-          <NavItem to="/" label="Today" />
-          <NavItem to="/trip" label="Trip" />
+          <NavItem
+            to={trip ? "/trip" : "/"}
+            label="Trip"
+            icon={Compass}
+            isActive={
+              pathname === "/" ||
+              pathname.startsWith("/trip") ||
+              pathname.startsWith("/city/")
+            }
+          />
+          <NavItem
+            to="/dining"
+            label="Places"
+            icon={UtensilsCrossed}
+            isActive={pathname.startsWith("/dining")}
+          />
           <button
             onClick={() => setOpen((v) => !v)}
             className="flex flex-col items-center gap-1 py-1"
@@ -243,8 +269,19 @@ export function AppShell({ children }: { children: ReactNode }) {
               Add
             </span>
           </button>
-          <NavItem to="/dining" label="Dining" icon={UtensilsCrossed} />
-          <NavItem to="/memories" label="Memories" badge={pending.data ?? 0} />
+          <NavItem
+            to="/memories"
+            label="Memories"
+            icon={Images}
+            badge={pending.data ?? 0}
+            isActive={pathname.startsWith("/memories")}
+          />
+          <NavItem
+            to="/settings"
+            label="Account"
+            icon={UserRound}
+            isActive={pathname.startsWith("/settings")}
+          />
         </div>
       </nav>
     </div>
@@ -256,25 +293,27 @@ function NavItem({
   label,
   badge,
   icon: Icon,
+  isActive,
 }: {
-  to: string;
+  to: "/" | "/trip" | "/dining" | "/memories" | "/settings";
   label: string;
   badge?: number;
-  icon?: typeof UtensilsCrossed;
+  icon: typeof Compass;
+  isActive: boolean;
 }) {
   return (
     <Link
       to={to}
-      className="flex flex-col items-center gap-1 py-1 text-muted-foreground"
-      activeProps={{ className: "text-foreground" }}
-      activeOptions={{ exact: to === "/" }}
+      className={cn(
+        "flex flex-col items-center gap-1 py-1 transition-colors",
+        isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground/80",
+      )}
     >
       <span className="relative flex size-9 items-center justify-center">
-        {Icon ? (
-          <Icon className="size-4 opacity-70" strokeWidth={1.5} />
-        ) : (
-          <span className="size-1.5 rounded-full bg-current opacity-40" />
-        )}
+        <Icon
+          className={cn("size-4 transition-opacity", isActive ? "text-accent opacity-100" : "opacity-70")}
+          strokeWidth={isActive ? 1.9 : 1.5}
+        />
         {!!badge && (
           <span className="absolute -right-0.5 top-1 min-w-4 rounded-full bg-accent px-1 text-[0.6rem] leading-4 text-accent-foreground">
             {badge}

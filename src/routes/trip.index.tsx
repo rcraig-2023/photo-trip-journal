@@ -8,7 +8,14 @@ import { Photo } from "@/components/Photo";
 import { TripSwitcherDropdown } from "@/components/TripSwitcherDropdown";
 import { GhostEntry, ItineraryImporter, SavedIdeas } from "@/components/Planned";
 import type { MapPoint } from "@/components/JourneyMap";
-import { fmtRange, useActiveTrip, useCities, useEntries, type Trip } from "@/lib/touri";
+import {
+  fmtRange,
+  useActiveTrip,
+  useCities,
+  useEntries,
+  usePendingCount,
+  type Trip,
+} from "@/lib/touri";
 
 const JourneyMap = lazy(() => import("@/components/JourneyMap"));
 
@@ -47,7 +54,9 @@ function TripPage() {
   const { trip } = useActiveTrip();
   const cities = useCities(trip?.id);
   const entries = useEntries({ tripId: trip?.id, limit: 200 });
+  const pending = usePendingCount();
   const singleCity = !overview && cities.data?.length === 1 ? cities.data[0] : null;
+  const overviewSingleCity = overview && cities.data?.length === 1 ? cities.data[0] : null;
 
   useEffect(() => {
     if (singleCity) {
@@ -63,9 +72,7 @@ function TripPage() {
     return (
       <div className="px-6 pt-10 pb-16">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link to="/" className="eyebrow inline-flex items-center gap-1.5 hover:text-accent">
-            ← Back
-          </Link>
+          <span className="eyebrow">Touri</span>
           <TripSwitcherDropdown currentTrip={null} />
         </div>
         <h1 className="display mt-10 text-4xl">No trip yet</h1>
@@ -107,9 +114,17 @@ function TripPage() {
       )}
       <header className="px-6 pt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link to="/" className="eyebrow inline-flex items-center gap-1.5 hover:text-accent">
-            ← Back
-          </Link>
+          {overviewSingleCity ? (
+            <Link
+              to="/city/$cityId"
+              params={{ cityId: overviewSingleCity.id }}
+              className="eyebrow inline-flex items-center gap-1.5 hover:text-accent"
+            >
+              ← Back to {overviewSingleCity.name}
+            </Link>
+          ) : (
+            <span className="eyebrow">Touri</span>
+          )}
           <TripSwitcherDropdown currentTrip={trip} />
         </div>
         <h1 className="display mt-6 text-[3rem]">{trip.title}</h1>
@@ -136,6 +151,18 @@ function TripPage() {
           </button>
         </div>
       </header>
+
+      {!!pending.data && (
+        <Link
+          to="/memories"
+          className="mx-6 mt-8 flex items-baseline justify-between border-y border-rule py-4 transition-colors hover:border-accent"
+        >
+          <span className="display text-xl">
+            {pending.data} new {pending.data === 1 ? "memory" : "memories"} waiting
+          </span>
+          <span className="eyebrow text-accent">Sort →</span>
+        </Link>
+      )}
 
       <SavedIdeas entries={ideas} />
       {loosePlans.length > 0 && (
