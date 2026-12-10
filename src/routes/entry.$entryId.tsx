@@ -169,7 +169,7 @@ function EntryPage() {
           </Link>
         ) : (
           <Link to="/memories" className="eyebrow inline-block hover:text-accent">
-            ← Back to Memories
+            ← Back to Explore
           </Link>
         )}
       </div>

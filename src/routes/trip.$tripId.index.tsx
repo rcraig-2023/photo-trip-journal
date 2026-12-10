@@ -218,6 +218,7 @@ function TripDetailPage() {
       {!!pending.data && (
         <Link
           to="/memories"
+          search={{ tab: "inbox" }}
           className="mx-6 mt-8 flex items-baseline justify-between border-y border-rule py-4 transition-colors hover:border-accent"
         >
           <span className="display text-xl">

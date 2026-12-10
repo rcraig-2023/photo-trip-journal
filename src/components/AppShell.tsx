@@ -3,7 +3,6 @@ import { useState, type ReactNode } from "react";
 import {
   Camera,
   Compass,
-  Images,
   Lock,
   MapPin,
   PenLine,
@@ -240,7 +239,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
 
       <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-2xl border-t border-rule bg-paper/95 backdrop-blur safe-bottom print:hidden">
-        <div className="grid grid-cols-5 items-center px-2 pt-2">
+        <div className="grid grid-cols-4 items-center px-2 pt-2">
           <NavItem
             to={trip ? "/trip" : "/"}
             label="Trips"
@@ -252,10 +251,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             }
           />
           <NavItem
-            to="/dining"
-            label="Places"
-            icon={UtensilsCrossed}
-            isActive={pathname.startsWith("/dining")}
+            to="/memories"
+            label="Explore"
+            icon={MapPin}
+            badge={pending.data ?? 0}
+            isActive={pathname.startsWith("/memories") || pathname.startsWith("/dining")}
           />
           <button
             onClick={() => setOpen((v) => !v)}
@@ -269,13 +269,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               Add
             </span>
           </button>
-          <NavItem
-            to="/memories"
-            label="Memories"
-            icon={Images}
-            badge={pending.data ?? 0}
-            isActive={pathname.startsWith("/memories")}
-          />
           <NavItem
             to="/settings"
             label="Account"
@@ -295,7 +288,7 @@ function NavItem({
   icon: Icon,
   isActive,
 }: {
-  to: "/" | "/trip" | "/dining" | "/memories" | "/settings";
+  to: "/" | "/trip" | "/memories" | "/settings";
   label: string;
   badge?: number;
   icon: typeof Compass;

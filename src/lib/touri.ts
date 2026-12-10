@@ -125,6 +125,36 @@ export function useDirectoryPlaces() {
   return query;
 }
 
+export function useAllConfirmedMemories() {
+  const { user, loading } = useSession();
+  const guest = useGuestState();
+
+  const query = useQuery({
+    queryKey: ["all-confirmed-memories", user?.id ?? null],
+    enabled: !loading && !!user,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("entries")
+        .select("*, entry_photos(id, storage_path, sha256), cities(id, name, country)")
+        .eq("status", "confirmed")
+        .order("occurred_at", { ascending: false })
+        .limit(300);
+      if (error) throw error;
+      return (data ?? []) as unknown as Entry[];
+    },
+  });
+
+  if (!loading && !user) {
+    const confirmed = guest.entries
+      .filter((e) => e.status === "confirmed")
+      .slice()
+      .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
+    return { ...query, data: confirmed, isLoading: false };
+  }
+
+  return query;
+}
+
 export const KIND_LABEL: Record<Kind, string> = {
   photo: "Photos",
   jot: "Note",

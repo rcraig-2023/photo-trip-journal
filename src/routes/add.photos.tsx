@@ -139,7 +139,7 @@ function AddPhotos() {
         ? `${batch.length} photo${batch.length > 1 ? "s" : ""} on their way — keep browsing.`
         : `${batch.length} photo${batch.length > 1 ? "s" : ""} added to your browser preview.`,
     );
-    navigate({ to: "/memories" });
+    navigate({ to: "/memories", search: { tab: "inbox" } });
     await enqueuePhotos(batch, {
       userId: uid,
       tripId: trip?.id ?? null,

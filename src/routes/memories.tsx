@@ -1,13 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Check, Info, Sparkles, Trash2 } from "lucide-react";
+import { Check, Info, MapPin, Share2, Sparkles, Trash2, UtensilsCrossed } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { EditorialPhotoMosaic } from "@/components/EditorialPhotoMosaic";
 import { Require } from "@/components/Require";
 import { Photo } from "@/components/Photo";
+import { ShareCityGuideDialog } from "@/components/ShareCityGuideDialog";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -34,21 +35,46 @@ import {
   updateGuestEntry,
 } from "@/lib/guestStore";
 import { retryRecognition } from "@/lib/uploadQueue";
-import { PRICE_LABEL, fmtTime, useActiveTrip, useCities, useEntries, type Entry, type Kind } from "@/lib/touri";
+import {
+  PRICE_LABEL,
+  fmtReviewCount,
+  fmtTime,
+  useActiveTrip,
+  useAllConfirmedMemories,
+  useCities,
+  useEntries,
+  type Entry,
+  type Kind,
+} from "@/lib/touri";
 import { cn } from "@/lib/utils";
 
+type ExploreTab = "places" | "photos" | "notes" | "inbox";
+type PlaceCategory = "all" | "restaurant" | "landmark";
+type PlaceSort = "rated" | "google" | "recent";
+
 export const Route = createFileRoute("/memories")({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { tab?: ExploreTab | undefined } => {
+    const t = search["tab"];
+    if (t === "places" || t === "photos" || t === "notes" || t === "inbox") {
+      return { tab: t };
+    }
+    return {};
+  },
   head: () => ({
     meta: [
-      { title: "Memories — Touri" },
+      { title: "Explore — Places & Memories — Touri" },
       {
         name: "description",
-        content: "Confirm freshly uploaded photos and browse every memory across your trips.",
+        content:
+          "Browse ranked restaurants and landmarks, share city guides, view all travel photos and notes, and confirm new uploads.",
       },
-      { property: "og:title", content: "Memories — Touri" },
+      { property: "og:title", content: "Explore — Places & Memories — Touri" },
       {
         property: "og:description",
-        content: "Confirm freshly uploaded photos and browse every memory across your trips.",
+        content:
+          "Browse ranked restaurants and landmarks, share city guides, view all travel photos and notes, and confirm new uploads.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -57,126 +83,436 @@ export const Route = createFileRoute("/memories")({
   component: () => (
     <Require>
       <AppShell>
-        <MemoriesPage />
+        <ExplorePage />
       </AppShell>
     </Require>
   ),
 });
 
-const FILTERS: { key: Kind | "all"; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "photo", label: "Photos" },
-  { key: "jot", label: "Notes" },
-  { key: "landmark", label: "Landmarks" },
-  { key: "restaurant", label: "Restaurants" },
-];
+function fmtDate(iso: string) {
+  return new Date(iso).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
 
-
-function MemoriesPage() {
-  const { trip } = useActiveTrip();
+function ExplorePage() {
+  const { tab: searchTab } = Route.useSearch();
   const pending = useEntries({ status: "pending" });
-  const all = useEntries({ tripId: trip?.id, limit: 200 });
-  const [tab, setTab] = useState<"new" | "all">("new");
-  const [filter, setFilter] = useState<Kind | "all">("all");
+  const confirmedQuery = useAllConfirmedMemories();
 
-  const confirmed = (all.data ?? []).filter(
-    (e) =>
-      e.status !== "pending" &&
-      e.status !== "planned" &&
-      (filter === "all" ||
-        (filter === "photo" ? !!e.entry_photos?.length : e.kind === filter)),
+  const [tab, setTab] = useState<ExploreTab>(searchTab ?? "places");
+  const [category, setCategory] = useState<PlaceCategory>("all");
+  const [city, setCity] = useState<string | "all">("all");
+  const [cuisine, setCuisine] = useState<string | "all">("all");
+  const [price, setPrice] = useState<number | "all">("all");
+  const [sort, setSort] = useState<PlaceSort>("rated");
+  const [shareOpen, setShareOpen] = useState(false);
+
+  useEffect(() => {
+    if (searchTab) setTab(searchTab);
+  }, [searchTab]);
+
+  const pendingEntries = pending.data ?? [];
+  const allConfirmed = useMemo(
+    () => (confirmedQuery.data ?? []) as Entry[],
+    [confirmedQuery.data],
   );
 
-  // Open on "All memories" whenever the inbox is empty.
-  const pendingCount = pending.data?.length;
-  useEffect(() => {
-    if (pendingCount === 0) setTab("all");
-  }, [pendingCount]);
+  const allPlaces = useMemo(
+    () => allConfirmed.filter((e) => e.kind === "restaurant" || e.kind === "landmark"),
+    [allConfirmed],
+  );
+
+  const cities = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const e of allConfirmed) if (e.cities) m.set(e.cities.id, e.cities.name);
+    return [...m.entries()];
+  }, [allConfirmed]);
+
+  const activeCityName = useMemo(
+    () => (city === "all" ? null : (cities.find(([id]) => id === city)?.[1] ?? null)),
+    [city, cities],
+  );
+
+  const cuisines = useMemo(
+    () => [...new Set(allPlaces.map((e) => e.cuisine_type).filter(Boolean) as string[])].sort(),
+    [allPlaces],
+  );
+
+  const filteredPlaces = useMemo(() => {
+    const out = allPlaces
+      .filter((e) => category === "all" || e.kind === category)
+      .filter((e) => city === "all" || e.city_id === city)
+      .filter((e) => cuisine === "all" || e.cuisine_type === cuisine)
+      .filter((e) => price === "all" || e.price_tier === price);
+    return out.sort((a, b) =>
+      sort === "rated"
+        ? (b.personal_rating ?? -1) - (a.personal_rating ?? -1)
+        : sort === "google"
+          ? (b.google_rating ?? -1) - (a.google_rating ?? -1) ||
+            (b.google_review_count ?? 0) - (a.google_review_count ?? 0)
+          : b.occurred_at.localeCompare(a.occurred_at),
+    );
+  }, [allPlaces, category, city, cuisine, price, sort]);
+
+  const filteredPhotos = useMemo(
+    () =>
+      allConfirmed
+        .filter((e) => !!e.entry_photos?.length)
+        .filter((e) => city === "all" || e.city_id === city),
+    [allConfirmed, city],
+  );
+
+  const filteredNotes = useMemo(
+    () =>
+      allConfirmed
+        .filter((e) => e.kind === "jot")
+        .filter((e) => city === "all" || e.city_id === city),
+    [allConfirmed, city],
+  );
+
+  const subtitle =
+    tab === "inbox"
+      ? `${pendingEntries.length} uploaded ${pendingEntries.length === 1 ? "photo" : "photos"} waiting to review`
+      : tab === "places"
+        ? `${filteredPlaces.length} ${filteredPlaces.length === 1 ? "place" : "places"}${activeCityName ? ` in ${activeCityName}` : " across every trip"}`
+        : tab === "photos"
+          ? `${filteredPhotos.length} ${filteredPhotos.length === 1 ? "memory" : "memories"} with photos${activeCityName ? ` in ${activeCityName}` : " across every trip"}`
+          : `${filteredNotes.length} ${filteredNotes.length === 1 ? "note" : "notes"}${activeCityName ? ` in ${activeCityName}` : " across every trip"}`;
 
   return (
     <div>
-      <header className="px-6 pt-12">
-        <span className="eyebrow">Memories</span>
-        <h1 className="display mt-5 text-[3rem]">
-          {tab === "new" ? "New memories" : "Everything so far"}
-        </h1>
+      <header className="px-6 pt-10 pb-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <span className="eyebrow">Places & memories</span>
+            <h1 className="display mt-4 text-[3rem] leading-[0.95]">Explore</h1>
+            <p className="mt-2.5 text-sm text-muted-foreground">{subtitle}</p>
+          </div>
+          {tab === "places" && allPlaces.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShareOpen(true)}
+              className="mt-2 inline-flex items-center gap-2 border border-accent bg-accent/10 px-4 py-2.5 text-xs uppercase tracking-[0.16em] text-accent transition-colors hover:bg-accent hover:text-accent-foreground"
+            >
+              <Share2 className="size-3.5" />
+              {activeCityName ? `Share ${activeCityName} List` : "Share City List"}
+            </button>
+          )}
+        </div>
       </header>
 
-      <div className="mt-6 flex gap-6 border-y border-rule px-6 py-3 text-xs uppercase tracking-[0.14em]">
+      {/* Primary Section Tabs */}
+      <div className="flex gap-6 overflow-x-auto border-y border-rule px-6 py-3 text-xs uppercase tracking-[0.14em]">
         <button
-          onClick={() => setTab("new")}
-          className={cn("text-muted-foreground", tab === "new" && "text-accent")}
+          type="button"
+          onClick={() => setTab("places")}
+          className={cn(
+            "whitespace-nowrap transition-colors",
+            tab === "places" ? "font-medium text-accent" : "text-muted-foreground hover:text-foreground",
+          )}
         >
-          Inbox {pending.data?.length ? `(${pending.data.length})` : ""}
+          Places ({allPlaces.length})
         </button>
         <button
-          onClick={() => setTab("all")}
-          className={cn("text-muted-foreground", tab === "all" && "text-accent")}
+          type="button"
+          onClick={() => setTab("photos")}
+          className={cn(
+            "whitespace-nowrap transition-colors",
+            tab === "photos" ? "font-medium text-accent" : "text-muted-foreground hover:text-foreground",
+          )}
         >
-          All memories
+          Photos
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("notes")}
+          className={cn(
+            "whitespace-nowrap transition-colors",
+            tab === "notes" ? "font-medium text-accent" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          Notes
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("inbox")}
+          className={cn(
+            "inline-flex items-center gap-1.5 whitespace-nowrap transition-colors",
+            tab === "inbox" ? "font-medium text-accent" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <span>Inbox</span>
+          {pendingEntries.length > 0 && (
+            <span className="rounded-full bg-accent px-1.5 py-0.5 text-[0.6rem] leading-none text-accent-foreground">
+              {pendingEntries.length}
+            </span>
+          )}
         </button>
       </div>
 
-      {tab === "new" ? (
-        <InboxTriage entries={pending.data ?? []} />
-      ) : (
+      {/* Places View (Ranked Dining & Landmarks + Filters + Share List) */}
+      {tab === "places" && (
         <>
-          <div className="sticky top-0 z-20 flex gap-5 overflow-x-auto border-b border-rule bg-paper/90 px-6 py-4 text-xs uppercase tracking-[0.14em] backdrop-blur-md">
-            {FILTERS.map((f) => (
-              <button
-                key={f.key}
-                onClick={() => setFilter(f.key)}
-                className={cn(
-                  "whitespace-nowrap text-muted-foreground",
-                  filter === f.key && "text-accent",
-                )}
-              >
-                {f.label}
-              </button>
-            ))}
+          <div className="sticky top-0 z-20 border-b border-rule bg-paper/90 backdrop-blur-md">
+            <div className="flex gap-3 overflow-x-auto px-6 py-3">
+              <Chip active={category === "all"} onClick={() => setCategory("all")}>
+                All places
+              </Chip>
+              <Chip active={category === "restaurant"} onClick={() => setCategory("restaurant")}>
+                Dining
+              </Chip>
+              <Chip active={category === "landmark"} onClick={() => setCategory("landmark")}>
+                Landmarks & Sights
+              </Chip>
+              <span className="my-1 w-px shrink-0 bg-rule" />
+              <Chip active={sort === "rated"} onClick={() => setSort("rated")}>
+                Highest rated
+              </Chip>
+              <Chip active={sort === "google"} onClick={() => setSort("google")}>
+                Top rated on Google
+              </Chip>
+              <Chip active={sort === "recent"} onClick={() => setSort("recent")}>
+                Most recent
+              </Chip>
+            </div>
+            <div className="flex gap-3 overflow-x-auto px-6 pb-3">
+              <Chip active={city === "all"} onClick={() => setCity("all")}>
+                All destinations
+              </Chip>
+              {cities.map(([id, name]) => (
+                <Chip key={id} active={city === id} onClick={() => setCity(id)}>
+                  {name}
+                </Chip>
+              ))}
+              {category !== "landmark" && (
+                <>
+                  <span className="my-1 w-px shrink-0 bg-rule" />
+                  <Chip active={cuisine === "all"} onClick={() => setCuisine("all")}>
+                    Any cuisine
+                  </Chip>
+                  {cuisines.map((c) => (
+                    <Chip key={c} active={cuisine === c} onClick={() => setCuisine(c)}>
+                      {c}
+                    </Chip>
+                  ))}
+                  <span className="my-1 w-px shrink-0 bg-rule" />
+                  <Chip active={price === "all"} onClick={() => setPrice("all")}>
+                    Any price
+                  </Chip>
+                  {[1, 2, 3, 4].map((t) => (
+                    <Chip key={t} active={price === t} onClick={() => setPrice(t)}>
+                      {"$".repeat(t)}
+                    </Chip>
+                  ))}
+                </>
+              )}
+            </div>
           </div>
-          {filter === "photo" ? (
-            <EditorialPhotoMosaic entries={confirmed} />
+
+          {confirmedQuery.isLoading ? (
+            <p className="eyebrow px-6 py-12">Loading…</p>
+          ) : filteredPlaces.length === 0 ? (
+            <p className="px-6 py-12 text-sm text-muted-foreground">
+              Nothing here yet. Add a restaurant or landmark from the + button.
+            </p>
           ) : (
-          <ul>
-            {confirmed.map((e) => (
-              <li key={e.id} className="px-6">
-                <Link
-                  to="/entry/$entryId"
-                  params={{ entryId: e.id }}
-                  className="block border-t border-rule py-5"
-                >
-                  <span className="timecode">
-                    {new Date(e.occurred_at).toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                    })}{" "}
-                    · {fmtTime(e.occurred_at)}
-                  </span>
-                  <h2 className="display mt-1 text-2xl">
-                    {e.title ?? (e.kind === "jot" ? "Note" : "Untitled")}
-                  </h2>
-                  {e.body && (
-                    <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{e.body}</p>
-                  )}
-                  {!!e.entry_photos?.length && (
-                    <Photo
-                      path={e.entry_photos[0]?.storage_path}
-                      alt={e.title ?? "Memory"}
-                      className="mt-3 aspect-[3/2] w-full"
-                    />
-                  )}
-                </Link>
-              </li>
-            ))}
-            {!confirmed.length && (
-              <li className="px-6 py-16 text-sm text-muted-foreground">Nothing here yet.</li>
-            )}
-          </ul>
+            <ul className="px-6">
+              {filteredPlaces.map((e) => {
+                const isRestaurant = e.kind === "restaurant";
+                return (
+                  <li key={e.id} className="border-b border-rule">
+                    <Link
+                      to="/entry/$entryId"
+                      params={{ entryId: e.id }}
+                      className="flex items-stretch gap-4 py-5"
+                    >
+                      {e.entry_photos?.[0] ? (
+                        <Photo
+                          path={e.entry_photos[0].storage_path}
+                          alt={e.title ?? (isRestaurant ? "Restaurant" : "Landmark")}
+                          className="aspect-[3/4] w-24 shrink-0"
+                        />
+                      ) : (
+                        <div className="flex aspect-[3/4] w-24 shrink-0 items-center justify-center bg-muted">
+                          <span className="display text-3xl text-muted-foreground/35">
+                            {(e.title ?? "·").charAt(0)}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="eyebrow inline-flex items-center gap-1 text-[0.62rem]">
+                              {isRestaurant ? (
+                                <UtensilsCrossed className="size-3 text-accent" />
+                              ) : (
+                                <MapPin className="size-3 text-accent" />
+                              )}
+                              {isRestaurant ? "Restaurant" : "Landmark"}
+                            </span>
+                            <h2 className="display mt-1 text-2xl leading-tight">
+                              {e.title ?? "Untitled"}
+                            </h2>
+                          </div>
+                          {(e.personal_rating != null || e.google_rating != null) && (
+                            <div className="flex shrink-0 flex-col items-end gap-1">
+                              {e.personal_rating != null && (
+                                <span className="bg-accent px-2.5 py-1 text-xs font-semibold tabular-nums text-accent-foreground">
+                                  {Number(e.personal_rating).toFixed(1)}/10
+                                </span>
+                              )}
+                              {e.google_rating != null && (
+                                <span className="timecode border border-rule px-2 py-0.5 text-[0.68rem] tabular-nums text-foreground">
+                                  ★ {Number(e.google_rating).toFixed(1)}
+                                  {e.google_review_count
+                                    ? ` (${fmtReviewCount(e.google_review_count)})`
+                                    : ""}{" "}
+                                  Google
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <p className="timecode mt-1.5 text-xs text-muted-foreground">
+                          {[
+                            e.cities?.name,
+                            isRestaurant ? e.cuisine_type : e.place_name,
+                            isRestaurant && e.price_tier ? PRICE_LABEL[e.price_tier] : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                        {e.body && (
+                          <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+                            {e.body}
+                          </p>
+                        )}
+                        <p className="mt-auto pt-2 text-[0.68rem] uppercase tracking-[0.14em] text-muted-foreground">
+                          {fmtDate(e.occurred_at)}
+                        </p>
+                      </div>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <ShareCityGuideDialog
+            open={shareOpen}
+            onOpenChange={setShareOpen}
+            entries={allPlaces}
+            initialCityId={city}
+          />
+        </>
+      )}
+
+      {/* Photos View (Editorial Mosaic Across All Trips) */}
+      {tab === "photos" && (
+        <>
+          {cities.length > 0 && (
+            <div className="sticky top-0 z-20 flex gap-3 overflow-x-auto border-b border-rule bg-paper/90 px-6 py-3 backdrop-blur-md">
+              <Chip active={city === "all"} onClick={() => setCity("all")}>
+                All destinations
+              </Chip>
+              {cities.map(([id, name]) => (
+                <Chip key={id} active={city === id} onClick={() => setCity(id)}>
+                  {name}
+                </Chip>
+              ))}
+            </div>
+          )}
+          {confirmedQuery.isLoading ? (
+            <p className="eyebrow px-6 py-12">Loading…</p>
+          ) : filteredPhotos.length === 0 ? (
+            <p className="px-6 py-16 text-sm text-muted-foreground">
+              No confirmed photos yet. Tap + → Photos to bring in a batch from your phone.
+            </p>
+          ) : (
+            <EditorialPhotoMosaic entries={filteredPhotos} />
           )}
         </>
       )}
+
+      {/* Notes View (All Travel Notes Across Trips) */}
+      {tab === "notes" && (
+        <>
+          {cities.length > 0 && (
+            <div className="sticky top-0 z-20 flex gap-3 overflow-x-auto border-b border-rule bg-paper/90 px-6 py-3 backdrop-blur-md">
+              <Chip active={city === "all"} onClick={() => setCity("all")}>
+                All destinations
+              </Chip>
+              {cities.map(([id, name]) => (
+                <Chip key={id} active={city === id} onClick={() => setCity(id)}>
+                  {name}
+                </Chip>
+              ))}
+            </div>
+          )}
+          {confirmedQuery.isLoading ? (
+            <p className="eyebrow px-6 py-12">Loading…</p>
+          ) : filteredNotes.length === 0 ? (
+            <p className="px-6 py-16 text-sm text-muted-foreground">
+              No travel notes yet. Tap + → Note to jot down a few lines.
+            </p>
+          ) : (
+            <ul className="px-6">
+              {filteredNotes.map((e) => (
+                <li key={e.id} className="border-b border-rule">
+                  <Link
+                    to="/entry/$entryId"
+                    params={{ entryId: e.id }}
+                    className="block py-5"
+                  >
+                    <span className="timecode">
+                      {fmtDate(e.occurred_at)} · {fmtTime(e.occurred_at)}
+                      {e.cities?.name ? ` · ${e.cities.name}` : ""}
+                    </span>
+                    {e.title && (
+                      <h2 className="display mt-1 text-2xl">{e.title}</h2>
+                    )}
+                    {e.body && (
+                      <p className="mt-2 font-[var(--font-display)] text-lg italic leading-snug text-foreground">
+                        “{e.body}”
+                      </p>
+                    )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+
+      {/* Inbox View (Pending Uploaded Photos Triage) */}
+      {tab === "inbox" && <InboxTriage entries={pendingEntries} />}
     </div>
+  );
+}
+
+function Chip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "shrink-0 whitespace-nowrap border-b pb-1 text-xs uppercase tracking-[0.14em]",
+        active ? "border-accent text-accent" : "border-transparent text-muted-foreground",
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -312,7 +648,7 @@ function InboxTriage({ entries }: { entries: Entry[] }) {
   if (!entries.length) {
     return (
       <p className="px-6 py-16 text-sm text-muted-foreground">
-        Nothing waiting. Tap + → Photos to bring in a batch from your phone.
+        Nothing waiting in your inbox. Tap + → Photos to bring in a batch from your phone.
       </p>
     );
   }
@@ -434,7 +770,7 @@ function InboxTriage({ entries }: { entries: Entry[] }) {
 
 function InboxItem({ entry, onComplete }: { entry: Entry; onComplete?: () => void }) {
   const { trip } = useActiveTrip();
-  const cities = useCities(trip?.id);
+  const cities = useCities(entry.trip_id ?? trip?.id);
   const qc = useQueryClient();
   const [title, setTitle] = useState(entry.title ?? "");
   const [kind, setKind] = useState<Kind>(entry.kind);
@@ -754,4 +1090,3 @@ function InboxItem({ entry, onComplete }: { entry: Entry; onComplete?: () => voi
     </div>
   );
 }
-
