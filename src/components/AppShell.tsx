@@ -47,11 +47,204 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useLocation({ select: (l) => l.pathname });
   const currentCity = pathname.match(/^\/city\/([^/]+)/)?.[1];
 
+  const isTripsActive =
+    pathname === "/" ||
+    pathname.startsWith("/trip") ||
+    pathname.startsWith("/city/");
+  const isExploreActive =
+    pathname.startsWith("/memories") || pathname.startsWith("/dining");
+  const isAccountActive = pathname.startsWith("/settings");
+  const pendingBadge = pending.data ?? 0;
+
+  function renderAddOptionsList() {
+    return (
+      <ul className="mt-3">
+        {ADD_OPTIONS.map((o) => {
+          const returnTo = currentCity ? `/city/${currentCity}` : undefined;
+          return (
+            <li key={o.kind} className="hairline">
+              <button
+                type="button"
+                className="flex w-full items-center gap-4 py-3.5 text-left transition-colors hover:text-accent"
+                onClick={() => {
+                  setOpen(false);
+                  if (o.kind === "photos")
+                    navigate({
+                      to: "/add/photos",
+                      search: currentCity ? { cityId: currentCity, returnTo } : {},
+                    });
+                  else
+                    navigate({
+                      to: "/add/$kind",
+                      params: { kind: o.kind },
+                      search: currentCity ? { cityId: currentCity, returnTo } : {},
+                    });
+                }}
+              >
+                <o.icon className="size-5 shrink-0 text-accent" strokeWidth={1.5} />
+                <span className="flex-1">
+                  <span className="block text-[0.95rem] text-foreground">{o.label}</span>
+                  <span className="block text-xs text-muted-foreground">{o.hint}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+
+        {trip && (
+          <li className="hairline">
+            <button
+              type="button"
+              className="flex w-full items-center gap-4 py-3.5 text-left transition-colors hover:text-accent"
+              onClick={() => {
+                setOpen(false);
+                if (access.canAddCity) {
+                  setAddCityOpen(true);
+                } else {
+                  setUpgradeReason(
+                    !access.isAuthenticated
+                      ? "Guest preview includes 1 city chapter. Create a free account or unlock a Trip Pass to plan multi-city journeys."
+                      : `Free Explorer includes ${TIER_LIMITS.free.maxCitiesPerTrip} city chapter per trip. Unlock a Single Trip Pass ($9) or Touri Pro ($29/yr) to add unlimited cities.`,
+                  );
+                  setUpgradeOpen(true);
+                }
+              }}
+            >
+              <Compass className="size-5 shrink-0 text-accent" strokeWidth={1.5} />
+              <span className="flex-1">
+                <span className="inline-flex items-center gap-1.5 text-[0.95rem] text-foreground">
+                  Add City
+                  {!access.canAddCity && <Lock className="size-3.5 text-muted-foreground" />}
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  Start a new destination chapter in {trip.title}
+                </span>
+              </span>
+            </button>
+          </li>
+        )}
+
+        <li className="hairline">
+          <button
+            type="button"
+            className="flex w-full items-center gap-4 py-3.5 text-left transition-colors hover:text-accent"
+            onClick={() => {
+              setOpen(false);
+              if (access.canCreateTrip) {
+                navigate({ to: "/trips/new" });
+              } else {
+                setUpgradeReason(
+                  !access.isAuthenticated
+                    ? "Guest preview includes 1 active trip. Create a free account to save your journal."
+                    : `Free Explorer includes ${TIER_LIMITS.free.maxTrips} active trip. Unlock Touri Pro ($29/yr) to keep an unlimited travel archive across every journey.`,
+                );
+                setUpgradeOpen(true);
+              }
+            }}
+          >
+            <Plane className="size-5 shrink-0 text-accent" strokeWidth={1.5} />
+            <span className="flex-1">
+              <span className="inline-flex items-center gap-1.5 text-[0.95rem] text-foreground">
+                New Trip
+                {!access.canCreateTrip && <Lock className="size-3.5 text-muted-foreground" />}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                Start a brand-new journey from anywhere
+              </span>
+            </span>
+          </button>
+        </li>
+      </ul>
+    );
+  }
+
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-2xl flex-col bg-background">
-      {/* Stage 0 (Guest) or Stage 1 (Free Explorer) Sticky Status Bar */}
+    <div className="flex min-h-screen w-full flex-col bg-background">
+      {/* Desktop / Tablet Website Top Navigation Bar (md and up) */}
+      <header className="sticky top-0 z-30 hidden border-b border-rule bg-paper/95 backdrop-blur md:block print:hidden">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-8 lg:px-10">
+          <div className="flex items-center gap-8">
+            <Link
+              to={trip ? "/trip" : "/"}
+              className="display text-2xl tracking-tight text-foreground transition-colors hover:text-accent"
+            >
+              Touri
+            </Link>
+
+            <nav aria-label="Primary" className="flex items-center gap-6">
+              <DesktopNavLink
+                to={trip ? "/trip" : "/"}
+                label="Trips"
+                isActive={isTripsActive}
+              />
+              <DesktopNavLink
+                to="/memories"
+                label="Explore"
+                badge={pendingBadge}
+                isActive={isExploreActive}
+              />
+              <DesktopNavLink
+                to="/settings"
+                label="Account"
+                isActive={isAccountActive}
+              />
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-4">
+            {!access.isAuthenticated ? (
+              <div className="flex items-center gap-3 text-xs">
+                <span className="hidden text-muted-foreground lg:inline">
+                  Guest · {access.photosUsed}/{TIER_LIMITS.guest.maxPhotos} photos
+                </span>
+                <Link
+                  to="/auth"
+                  search={{ mode: "in" }}
+                  className="text-[0.68rem] font-medium uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  to="/auth"
+                  search={{ mode: "up" }}
+                  className="text-[0.68rem] font-medium uppercase tracking-[0.14em] text-accent underline underline-offset-4"
+                >
+                  Sign up free
+                </Link>
+              </div>
+            ) : (
+              !access.isPaid && (
+                <div className="flex items-center gap-3 text-xs">
+                  <span className="hidden text-muted-foreground lg:inline">
+                    Free · {access.photosUsed}/{TIER_LIMITS.free.maxPhotos} photos
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setUpgradeOpen(true)}
+                    className="inline-flex items-center gap-1 text-[0.68rem] font-medium uppercase tracking-[0.14em] text-accent hover:underline"
+                  >
+                    <Sparkles className="size-3" /> Unlock Pass
+                  </button>
+                </div>
+              )
+            )}
+
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              aria-label="Add to journal"
+              className="inline-flex items-center gap-1.5 bg-accent px-4 py-2 text-xs font-medium uppercase tracking-[0.15em] text-accent-foreground transition-opacity hover:opacity-90"
+            >
+              <Plus className={cn("size-3.5 transition-transform", open && "rotate-45")} />
+              <span>Add</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile Status Bar (< md) */}
       {!access.isAuthenticated ? (
-        <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-rule bg-paper/95 px-5 py-2.5 text-xs backdrop-blur print:hidden">
+        <div className="flex items-center justify-between gap-3 border-b border-rule bg-paper/95 px-5 py-2.5 text-xs backdrop-blur md:hidden print:hidden">
           <span className="truncate text-muted-foreground">
             <span className="font-medium text-foreground">Guest preview</span> · {access.photosUsed}/
             {TIER_LIMITS.guest.maxPhotos} local photos
@@ -75,7 +268,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       ) : (
         !access.isPaid && (
-          <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-rule bg-paper/95 px-5 py-2 text-xs backdrop-blur print:hidden">
+          <div className="flex items-center justify-between gap-3 border-b border-rule bg-paper/95 px-5 py-2 text-xs backdrop-blur md:hidden print:hidden">
             <span className="truncate text-muted-foreground">
               <span className="font-medium text-foreground">Free Explorer</span> · {access.photosUsed}/
               {TIER_LIMITS.free.maxPhotos} photos · {access.aiScansUsed}/{TIER_LIMITS.free.maxAiScans} AI scans
@@ -91,7 +284,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         )
       )}
 
-      <main className="flex-1 pb-28">{children}</main>
+      {/* Responsive Website & Mobile Main Content Container */}
+      <main className="mx-auto w-full max-w-6xl flex-1 pb-28 md:px-4 md:pb-16 lg:px-6">
+        {children}
+      </main>
 
       <UpgradeDialog
         open={upgradeOpen}
@@ -117,120 +313,22 @@ export function AppShell({ children }: { children: ReactNode }) {
         />
       )}
 
+      {/* Add Menu: Bottom Sheet on Phone (< md), Centered Editorial Modal on Desktop (md+) */}
       {open && (
-        <div className="fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-2xl bg-paper px-5 pt-5 safe-bottom">
+        <div className="fixed inset-x-0 bottom-0 z-50 w-full bg-paper px-5 pt-5 safe-bottom md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:max-w-md md:-translate-x-1/2 md:-translate-y-1/2 md:border md:border-rule md:p-6 md:shadow-xl">
           <div className="flex items-baseline justify-between">
             <h2 className="display text-2xl">Add to the journal</h2>
             <button aria-label="Close" onClick={() => setOpen(false)} className="p-2">
               <X className="size-5" />
             </button>
           </div>
-          <ul className="mt-3">
-            {ADD_OPTIONS.map((o) => {
-              const returnTo = currentCity ? `/city/${currentCity}` : undefined;
-              return (
-                <li key={o.kind} className="hairline">
-                  <button
-                    className="flex w-full items-center gap-4 py-4 text-left"
-                    onClick={() => {
-                      setOpen(false);
-                      if (o.kind === "photos")
-                        navigate({
-                          to: "/add/photos",
-                          search: currentCity
-                            ? { cityId: currentCity, returnTo }
-                            : {},
-                        });
-                      else
-                        navigate({
-                          to: "/add/$kind",
-                          params: { kind: o.kind },
-                          search: currentCity
-                            ? { cityId: currentCity, returnTo }
-                            : {},
-                        });
-                    }}
-                  >
-                    <o.icon className="size-5 text-accent" strokeWidth={1.5} />
-                    <span className="flex-1">
-                      <span className="block text-[0.95rem]">{o.label}</span>
-                      <span className="block text-xs text-muted-foreground">{o.hint}</span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-
-            {trip && (
-              <li className="hairline">
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-4 py-4 text-left"
-                  onClick={() => {
-                    setOpen(false);
-                    if (access.canAddCity) {
-                      setAddCityOpen(true);
-                    } else {
-                      setUpgradeReason(
-                        !access.isAuthenticated
-                          ? "Guest preview includes 1 city chapter. Create a free account or unlock a Trip Pass to plan multi-city journeys."
-                          : `Free Explorer includes ${TIER_LIMITS.free.maxCitiesPerTrip} city chapter per trip. Unlock a Single Trip Pass ($9) or Touri Pro ($29/yr) to add unlimited cities.`,
-                      );
-                      setUpgradeOpen(true);
-                    }
-                  }}
-                >
-                  <Compass className="size-5 text-accent" strokeWidth={1.5} />
-                  <span className="flex-1">
-                    <span className="inline-flex items-center gap-1.5 text-[0.95rem]">
-                      Add City
-                      {!access.canAddCity && <Lock className="size-3.5 text-muted-foreground" />}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      Start a new destination chapter in {trip.title}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            )}
-
-            <li className="hairline">
-              <button
-                type="button"
-                className="flex w-full items-center gap-4 py-4 text-left"
-                onClick={() => {
-                  setOpen(false);
-                  if (access.canCreateTrip) {
-                    navigate({ to: "/trips/new" });
-                  } else {
-                    setUpgradeReason(
-                      !access.isAuthenticated
-                        ? "Guest preview includes 1 active trip. Create a free account to save your journal."
-                        : `Free Explorer includes ${TIER_LIMITS.free.maxTrips} active trip. Unlock Touri Pro ($29/yr) to keep an unlimited travel archive across every journey.`,
-                    );
-                    setUpgradeOpen(true);
-                  }
-                }}
-              >
-                <Plane className="size-5 text-accent" strokeWidth={1.5} />
-                <span className="flex-1">
-                  <span className="inline-flex items-center gap-1.5 text-[0.95rem]">
-                    New Trip
-                    {!access.canCreateTrip && <Lock className="size-3.5 text-muted-foreground" />}
-                  </span>
-                  <span className="block text-xs text-muted-foreground">
-                    Start a brand-new journey from anywhere
-                  </span>
-                </span>
-              </button>
-            </li>
-          </ul>
-          <div className="h-3" />
+          {renderAddOptionsList()}
+          <div className="h-3 md:hidden" />
         </div>
       )}
 
       {queue.running && (
-        <div className="fixed inset-x-0 bottom-[4.6rem] z-30 mx-auto w-full max-w-2xl border-t border-rule bg-paper/95 px-6 py-2 backdrop-blur">
+        <div className="fixed inset-x-0 bottom-[4.6rem] z-30 border-t border-rule bg-paper/95 px-6 py-2 backdrop-blur md:inset-x-auto md:bottom-6 md:right-6 md:border md:px-4 md:py-2.5 md:shadow-md">
           <p className="text-xs tracking-[0.08em] text-muted-foreground">
             {QUEUE_COPY[queue.phase] ?? "Working…"}{" "}
             {queue.phase === "thinking" ? "" : `${queue.uploaded}/${queue.total}`}
@@ -238,24 +336,21 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-2xl border-t border-rule bg-paper/95 backdrop-blur safe-bottom print:hidden">
+      {/* Mobile Bottom 4-Slot Tab Bar (< md) */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 w-full border-t border-rule bg-paper/95 backdrop-blur safe-bottom md:hidden print:hidden">
         <div className="grid grid-cols-4 items-center px-2 pt-2">
           <NavItem
             to={trip ? "/trip" : "/"}
             label="Trips"
             icon={Compass}
-            isActive={
-              pathname === "/" ||
-              pathname.startsWith("/trip") ||
-              pathname.startsWith("/city/")
-            }
+            isActive={isTripsActive}
           />
           <NavItem
             to="/memories"
             label="Explore"
             icon={MapPin}
-            badge={pending.data ?? 0}
-            isActive={pathname.startsWith("/memories") || pathname.startsWith("/dining")}
+            badge={pendingBadge}
+            isActive={isExploreActive}
           />
           <button
             onClick={() => setOpen((v) => !v)}
@@ -265,7 +360,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="flex size-9 items-center justify-center rounded-full bg-accent text-accent-foreground">
               <Plus className={cn("size-5 transition-transform", open && "rotate-45")} />
             </span>
-            <span className="text-[0.62rem] tracking-[0.14em] uppercase text-muted-foreground">
+            <span className="text-[0.62rem] uppercase tracking-[0.14em] text-muted-foreground">
               Add
             </span>
           </button>
@@ -273,11 +368,42 @@ export function AppShell({ children }: { children: ReactNode }) {
             to="/settings"
             label="Account"
             icon={UserRound}
-            isActive={pathname.startsWith("/settings")}
+            isActive={isAccountActive}
           />
         </div>
       </nav>
     </div>
+  );
+}
+
+function DesktopNavLink({
+  to,
+  label,
+  badge,
+  isActive,
+}: {
+  to: "/" | "/trip" | "/memories" | "/settings";
+  label: string;
+  badge?: number | undefined;
+  isActive: boolean;
+}) {
+  return (
+    <Link
+      to={to}
+      className={cn(
+        "inline-flex items-center gap-1.5 border-b-2 py-5 text-xs uppercase tracking-[0.15em] transition-colors",
+        isActive
+          ? "border-accent font-medium text-foreground"
+          : "border-transparent text-muted-foreground hover:text-foreground",
+      )}
+    >
+      <span>{label}</span>
+      {!!badge && (
+        <span className="rounded-full bg-accent px-1.5 py-0.5 text-[0.6rem] leading-none text-accent-foreground">
+          {badge}
+        </span>
+      )}
+    </Link>
   );
 }
 

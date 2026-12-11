@@ -324,8 +324,8 @@ function TripsTimelinePage() {
         </Link>
       )}
 
-      {/* Chronological Timeline of Trip Cards (Newest -> Oldest) */}
-      <ol className="relative mx-6 mt-9 space-y-9 border-l border-rule pl-6">
+      {/* Chronological Timeline of Trip Cards (Newest -> Oldest): vertical rail on mobile, 2-col editorial grid on desktop */}
+      <ol className="relative mx-6 mt-9 space-y-9 border-l border-rule pl-6 md:grid md:grid-cols-2 md:gap-8 md:space-y-0 md:border-l-0 md:pl-0">
         {orderedTrips.map((t) => {
           const digest = digestsByTrip.get(t.id);
           const cities = digest?.cities ?? [];
@@ -341,11 +341,11 @@ function TripsTimelinePage() {
                 : null;
 
           return (
-            <li key={t.id} className="relative">
-              {/* Timeline node dot */}
+            <li key={t.id} className="relative flex flex-col">
+              {/* Timeline node dot (mobile vertical rail) */}
               <span
                 aria-hidden="true"
-                className="absolute -left-[1.82rem] top-1.5 size-2.5 rounded-full border-2 border-accent bg-background"
+                className="absolute -left-[1.82rem] top-1.5 size-2.5 rounded-full border-2 border-accent bg-background md:hidden"
               />
 
               <div className="mb-2.5 flex items-center justify-between gap-3">
@@ -383,7 +383,7 @@ function TripsTimelinePage() {
               <button
                 type="button"
                 onClick={() => openTrip(t)}
-                className="group block w-full overflow-hidden border border-rule bg-paper text-left transition duration-300 hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
+                className="group flex flex-1 flex-col overflow-hidden border border-rule bg-paper text-left transition duration-300 hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
               >
                 {cover ? (
                   <Photo
@@ -399,7 +399,7 @@ function TripsTimelinePage() {
                   </div>
                 )}
 
-                <div className="p-5">
+                <div className="flex flex-1 flex-col p-5">
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0 flex-1">
                       <h2 className="display text-[1.95rem] leading-tight text-foreground">
@@ -419,7 +419,7 @@ function TripsTimelinePage() {
                     />
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-rule pt-3 text-xs text-muted-foreground">
+                  <div className="mt-auto flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-rule pt-3 text-xs text-muted-foreground">
                     <span>{dateLabel}</span>
                     <span>·</span>
                     <span>

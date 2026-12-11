@@ -47,7 +47,7 @@ export function TripTimelineFilterBar({
     <nav
       aria-label="Filter trip timeline"
       className={cn(
-        "sticky top-0 z-20 mt-6 border-y border-rule bg-paper/95 px-6 py-2.5 backdrop-blur-md print:hidden",
+        "sticky top-0 z-20 mt-6 border-y border-rule bg-paper/95 px-6 py-2.5 backdrop-blur-md md:top-16 print:hidden",
         className,
       )}
     >

@@ -477,17 +477,20 @@ function CityPage() {
       />
 
       {[...days.entries()].map(([day, list]) => (
-        <section key={day} className="mt-8">
-          <h2 className="eyebrow px-6">
+        <section
+          key={day}
+          className="mt-8 lg:mt-10 lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:items-start lg:gap-8 lg:px-6"
+        >
+          <h2 className="eyebrow px-6 lg:sticky lg:top-32 lg:px-0 lg:pt-3.5">
             {formatTimelineDayHeading(day, tripAnchorStart)}
           </h2>
-          <ol className="mt-2">
+          <ol className="mt-2 lg:mt-0">
             {list.map((e) => (
               <li
                 key={e.id}
                 id={`entry-${e.id}`}
                 className={cn(
-                  "scroll-mt-24 px-6 transition-all duration-500",
+                  "scroll-mt-28 px-6 transition-all duration-500 lg:px-0",
                   highlightedId === e.id &&
                     "bg-accent/5 ring-2 ring-inset ring-accent/70",
                 )}

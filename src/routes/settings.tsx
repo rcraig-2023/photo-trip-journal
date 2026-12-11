@@ -90,7 +90,7 @@ function SettingsPage() {
   }
 
   return (
-    <div className="px-6 pt-12">
+    <div className="mx-auto w-full max-w-5xl px-6 pt-12">
       <span className="eyebrow">Settings</span>
       <h1 className="display mt-5 break-words text-[2.6rem]">
         {user?.email ?? "Guest Preview"}

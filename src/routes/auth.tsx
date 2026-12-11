@@ -168,22 +168,22 @@ function AuthPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-2xl flex-col justify-between px-6 py-12">
-      <div>
+    <div className="mx-auto flex min-h-screen w-full max-w-5xl flex-col justify-between px-6 py-12 lg:grid lg:grid-cols-12 lg:items-center lg:gap-14">
+      <div className="lg:col-span-6">
         <div className="flex items-center justify-between">
           <span className="eyebrow">Touri</span>
           <Link to="/" className="eyebrow text-accent underline underline-offset-4">
             Try Guest Preview →
           </Link>
         </div>
-        <h1 className="display mt-10 text-[3.4rem]">
+        <h1 className="display mt-10 text-[3.4rem] lg:text-[4rem]">
           Your trip,
           <br />
           written down
           <br />
           as it happens.
         </h1>
-        <p className="mt-5 max-w-sm text-sm leading-relaxed text-muted-foreground">
+        <p className="mt-5 max-w-md text-sm leading-relaxed text-muted-foreground">
           Photos from your phone, a few lines at dinner, the church you couldn't name. Touri keeps
           them in order, city by city.
         </p>
@@ -204,7 +204,10 @@ function AuthPage() {
         )}
       </div>
 
-      <form onSubmit={submit} className="mt-12">
+      <form
+        onSubmit={submit}
+        className="mt-12 lg:col-span-6 lg:mt-0 lg:border lg:border-rule lg:bg-paper lg:p-8"
+      >
         <label className="eyebrow block">Email</label>
         <input
           type="email"

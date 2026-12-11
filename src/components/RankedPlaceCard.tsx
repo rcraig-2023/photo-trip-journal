@@ -16,17 +16,17 @@ export function RankedPlaceCard({ entry }: { entry: Entry }) {
     <Link
       to="/entry/$entryId"
       params={{ entryId: entry.id }}
-      className="group block overflow-hidden border border-rule bg-paper transition-colors hover:border-accent"
+      className="group block overflow-hidden border border-rule bg-paper transition-colors hover:border-accent md:flex md:items-stretch"
     >
       {photo && (
         <Photo
           path={photo.storage_path}
           alt={entry.title ?? (isRestaurant ? "Restaurant" : "Landmark")}
-          className="aspect-[16/9] w-full"
+          className="aspect-[16/9] w-full md:aspect-auto md:min-h-[13.5rem] md:w-72 md:shrink-0 md:border-r md:border-rule lg:w-80"
         />
       )}
 
-      <div className="relative p-5">
+      <div className="relative flex min-w-0 flex-1 flex-col p-5">
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
             <span className="eyebrow inline-flex items-center gap-1.5">
@@ -69,7 +69,7 @@ export function RankedPlaceCard({ entry }: { entry: Entry }) {
           </p>
         )}
 
-        <span className="timecode mt-4 block">{fmtTime(entry.occurred_at)}</span>
+        <span className="timecode mt-auto pt-4 block">{fmtTime(entry.occurred_at)}</span>
       </div>
     </Link>
   );

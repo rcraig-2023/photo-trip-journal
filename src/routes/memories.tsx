@@ -256,7 +256,7 @@ function ExplorePage() {
       {/* Places View (Ranked Dining & Landmarks + Filters + Share List) */}
       {tab === "places" && (
         <>
-          <div className="sticky top-0 z-20 border-b border-rule bg-paper/90 backdrop-blur-md">
+          <div className="sticky top-0 z-20 border-b border-rule bg-paper/90 backdrop-blur-md md:top-16">
             <div className="flex gap-3 overflow-x-auto px-6 py-3">
               <Chip active={category === "all"} onClick={() => setCategory("all")}>
                 All places
@@ -319,11 +319,11 @@ function ExplorePage() {
               Nothing here yet. Add a restaurant or landmark from the + button.
             </p>
           ) : (
-            <ul className="px-6">
+            <ul className="px-6 md:mt-4 md:grid md:grid-cols-2 md:gap-5">
               {filteredPlaces.map((e) => {
                 const isRestaurant = e.kind === "restaurant";
                 return (
-                  <li key={e.id} className="border-b border-rule">
+                  <li key={e.id} className="border-b border-rule md:border md:bg-paper md:px-4 md:transition-colors md:hover:border-accent">
                     <Link
                       to="/entry/$entryId"
                       params={{ entryId: e.id }}
@@ -414,7 +414,7 @@ function ExplorePage() {
       {tab === "photos" && (
         <>
           {cities.length > 0 && (
-            <div className="sticky top-0 z-20 flex gap-3 overflow-x-auto border-b border-rule bg-paper/90 px-6 py-3 backdrop-blur-md">
+            <div className="sticky top-0 z-20 flex gap-3 overflow-x-auto border-b border-rule bg-paper/90 px-6 py-3 backdrop-blur-md md:top-16">
               <Chip active={city === "all"} onClick={() => setCity("all")}>
                 All destinations
               </Chip>
@@ -441,7 +441,7 @@ function ExplorePage() {
       {tab === "notes" && (
         <>
           {cities.length > 0 && (
-            <div className="sticky top-0 z-20 flex gap-3 overflow-x-auto border-b border-rule bg-paper/90 px-6 py-3 backdrop-blur-md">
+            <div className="sticky top-0 z-20 flex gap-3 overflow-x-auto border-b border-rule bg-paper/90 px-6 py-3 backdrop-blur-md md:top-16">
               <Chip active={city === "all"} onClick={() => setCity("all")}>
                 All destinations
               </Chip>
@@ -459,9 +459,9 @@ function ExplorePage() {
               No travel notes yet. Tap + → Note to jot down a few lines.
             </p>
           ) : (
-            <ul className="px-6">
+            <ul className="px-6 md:mt-4 md:grid md:grid-cols-2 md:gap-5">
               {filteredNotes.map((e) => (
-                <li key={e.id} className="border-b border-rule">
+                <li key={e.id} className="border-b border-rule md:border md:bg-paper md:px-5 md:transition-colors md:hover:border-accent">
                   <Link
                     to="/entry/$entryId"
                     params={{ entryId: e.id }}
@@ -655,7 +655,12 @@ function InboxTriage({ entries }: { entries: Entry[] }) {
 
   return (
     <>
-      <div className={cn("grid grid-cols-3 gap-[2px]", selected.size > 0 && "pb-24")}>
+      <div
+        className={cn(
+          "grid grid-cols-3 gap-[2px] sm:grid-cols-4 md:grid-cols-5 md:gap-2 md:px-6 md:pt-4 lg:grid-cols-6",
+          selected.size > 0 && "pb-24",
+        )}
+      >
         {entries.map((entry) => {
           const photo = entry.entry_photos?.[0];
           const isSelected = selected.has(entry.id);
@@ -722,7 +727,7 @@ function InboxTriage({ entries }: { entries: Entry[] }) {
       </Sheet>
 
       {selected.size > 0 && (
-        <div className="fixed inset-x-0 bottom-[4.85rem] z-40 mx-auto w-full max-w-2xl border-t border-rule bg-paper/95 px-4 py-3 shadow-lg backdrop-blur-md">
+        <div className="fixed inset-x-0 bottom-[4.85rem] z-40 mx-auto w-full border-t border-rule bg-paper/95 px-4 py-3 shadow-lg backdrop-blur-md md:bottom-6 md:max-w-xl md:rounded-sm md:border">
           <div className="flex gap-2">
             <Button
               type="button"

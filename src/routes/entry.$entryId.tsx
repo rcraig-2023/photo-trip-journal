@@ -155,8 +155,10 @@ function EntryPage() {
     else navigate({ to: "/memories" });
   }
 
+  const hasPhotos = (e.entry_photos?.length ?? 0) > 0;
+
   return (
-    <div>
+    <div className={cn(!hasPhotos && "mx-auto max-w-3xl")}>
       <div className="px-6 pt-10 pb-4">
         {e.city_id ? (
           <Link
@@ -173,10 +175,31 @@ function EntryPage() {
           </Link>
         )}
       </div>
-      {!!e.entry_photos?.length && (
-        <Photo path={e.entry_photos[0]?.storage_path} alt={e.title ?? "Memory"} className="aspect-[4/5] w-full" />
-      )}
-      <div className="px-6 pt-8">
+
+      <div className={cn(hasPhotos && "lg:grid lg:grid-cols-12 lg:items-start lg:gap-10 lg:px-6 lg:pt-2")}>
+        {hasPhotos && (
+          <div className="lg:sticky lg:top-24 lg:col-span-6">
+            <Photo
+              path={e.entry_photos?.[0]?.storage_path}
+              alt={e.title ?? "Memory"}
+              className="aspect-[4/5] w-full lg:aspect-[4/3]"
+            />
+            {e.entry_photos && e.entry_photos.length > 1 && (
+              <div className="mt-1 grid grid-cols-2 gap-1 lg:mt-2 lg:gap-2">
+                {e.entry_photos.slice(1).map((p) => (
+                  <Photo
+                    key={p.id}
+                    path={p.storage_path}
+                    alt="Memory"
+                    className="aspect-square w-full"
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className={cn("px-6 pt-8", hasPhotos && "lg:col-span-6 lg:px-0 lg:pt-0")}>
         <span className="eyebrow">
           {KIND_LABEL[e.kind as Kind]} · {fmtTime(e.occurred_at)}
           {e.cities ? ` · ${e.cities.name}` : ""}
@@ -266,14 +289,6 @@ function EntryPage() {
           </div>
         )}
 
-        {e.entry_photos && e.entry_photos.length > 1 && (
-          <div className="mt-6 grid grid-cols-2 gap-1">
-            {e.entry_photos.slice(1).map((p) => (
-              <Photo key={p.id} path={p.storage_path} alt="Memory" className="aspect-square w-full" />
-            ))}
-          </div>
-        )}
-
         {e.landmarks && (e.landmarks.description || e.landmarks.history) && (
           <section className="mt-10 border-t border-rule pt-6">
             <span className="eyebrow">About {e.landmarks.name}</span>
@@ -317,6 +332,7 @@ function EntryPage() {
           <button onClick={remove} className="text-xs uppercase tracking-[0.18em] text-destructive">
             Delete
           </button>
+        </div>
         </div>
       </div>
     </div>

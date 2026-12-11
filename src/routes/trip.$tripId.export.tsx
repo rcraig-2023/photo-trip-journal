@@ -375,7 +375,7 @@ export function Album({
   }
 
   return (
-    <div className={cn("album mx-auto min-h-screen max-w-5xl bg-paper", `album-${density}`)}>
+    <div className={cn("album mx-auto min-h-screen max-w-6xl bg-paper", `album-${density}`)}>
       <div className="album-toolbar sticky top-0 z-30 border-b border-rule bg-paper/95 backdrop-blur print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-8">
           <Link
@@ -474,7 +474,7 @@ export function Album({
                 setDayFilter("all");
                 setCityFilter("all");
               }}
-              className="top-[3.25rem] -mx-5 px-5 sm:-mx-8 sm:px-8"
+              className="top-[3.25rem] -mx-5 px-5 sm:-mx-8 sm:px-8 md:top-[3.25rem]"
             />
           </div>
         )}

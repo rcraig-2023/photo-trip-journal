@@ -384,7 +384,7 @@ function TripDetailPage() {
   return (
     <div className="pb-12">
       {points.length > 0 && (
-        <div className="h-64 w-full overflow-hidden border-b border-rule">
+        <div className="h-64 w-full overflow-hidden border-b border-rule md:mx-6 md:mt-6 md:h-80 md:w-auto md:border">
           <ClientOnly fallback={<div className="h-full w-full bg-muted/30" />}>
             <Suspense fallback={<div className="h-full w-full bg-muted/30" />}>
               <JourneyMap points={points} />
@@ -492,7 +492,7 @@ function TripDetailPage() {
       {!hasActiveFilter && (cities.data?.length ?? 0) > 0 && (
         <section className="mt-8 px-6">
           <h2 className="eyebrow">Destination Chapters</h2>
-          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {cities.data?.map((c, i) => {
               const cover = coverFor(c.id);
               return (
@@ -551,11 +551,14 @@ function TripDetailPage() {
 
       {/* Sequential Day-by-Day Timeline across the multi-city trip */}
       {[...days.entries()].map(([day, list]) => (
-        <section key={day} className="mt-9">
-          <h2 className="eyebrow px-6">
+        <section
+          key={day}
+          className="mt-9 lg:mt-10 lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:items-start lg:gap-8 lg:px-6"
+        >
+          <h2 className="eyebrow px-6 lg:sticky lg:top-32 lg:px-0 lg:pt-3.5">
             {formatTimelineDayHeading(day, tripAnchorStart)}
           </h2>
-          <ol className="mt-2">
+          <ol className="mt-2 lg:mt-0">
             {list.map((e) => {
               const entryCityName = e.city_id ? cityNameById.get(e.city_id) : null;
               return (
@@ -563,7 +566,7 @@ function TripDetailPage() {
                   key={e.id}
                   id={`entry-${e.id}`}
                   className={cn(
-                    "scroll-mt-24 px-6 transition-all duration-500",
+                    "scroll-mt-28 px-6 transition-all duration-500 lg:px-0",
                     highlightedId === e.id &&
                       "bg-accent/5 ring-2 ring-inset ring-accent/70",
                   )}

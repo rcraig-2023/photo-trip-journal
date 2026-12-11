@@ -210,7 +210,7 @@ function NewTrip() {
   }
 
   return (
-    <form onSubmit={save} className="px-6 pt-12 pb-6">
+    <form onSubmit={save} className="mx-auto w-full max-w-3xl px-6 pt-12 pb-6">
       <span className="eyebrow">New trip</span>
       <input
         required

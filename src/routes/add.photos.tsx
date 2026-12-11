@@ -150,7 +150,7 @@ function AddPhotos() {
   }
 
   return (
-    <div className="px-6 pt-10 pb-6">
+    <div className="mx-auto w-full max-w-3xl px-6 pt-10 pb-6">
       <div className="mb-6">
         {returnCityId ? (
           <Link
