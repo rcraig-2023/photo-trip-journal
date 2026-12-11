@@ -1,25 +1,31 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Lock, MapPin, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, Lock, MapPin, Plus, Share2, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { DeleteTripDialog } from "@/components/DeleteTripDialog";
 import { Photo } from "@/components/Photo";
 import { Require } from "@/components/Require";
+import { ShareCityGuideDialog } from "@/components/ShareCityGuideDialog";
+import { TripPhotoStrip } from "@/components/TripPhotoStrip";
 import { UpgradeDialog } from "@/components/UpgradeDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { activateGuestTrip, useGuestState } from "@/lib/guestStore";
 import { useSession } from "@/lib/session";
+import { pickFirstTripPhotoPath } from "@/lib/share";
 import { useTierAccess } from "@/lib/tiers";
 import {
   fmtRangeWithYear,
   sortTripsNewestFirst,
   useActiveTrip,
+  useAllConfirmedMemories,
   usePendingCount,
   useTrips,
   type City,
+  type Entry,
   type Trip,
 } from "@/lib/touri";
+import { useOpenGraphMeta } from "@/lib/useOpenGraphMeta";
 
 export const Route = createFileRoute("/trip/")({
   validateSearch: (search: Record<string, unknown>): { overview?: "1" | undefined } =>
@@ -31,13 +37,19 @@ export const Route = createFileRoute("/trip/")({
       { title: "Trips — Touri" },
       {
         name: "description",
-        content: "Your travel journal timeline, ordered from your most recent trip to your earliest.",
+        content:
+          "Your travel journal timeline on Touri — explore curated city guides, favorite restaurants, landmarks, and photos.",
       },
       { property: "og:title", content: "Trips — Touri" },
       {
         property: "og:description",
-        content: "Your travel journal timeline, ordered from your most recent trip to your earliest.",
+        content:
+          "Your travel journal timeline on Touri — explore curated city guides, favorite restaurants, landmarks, and photos.",
       },
+      { property: "og:image", content: "/icon-512.png" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "/icon-512.png" },
     ],
   }),
   component: () => (
@@ -73,9 +85,11 @@ function TripsTimelinePage() {
   const { trip: activeTrip } = useActiveTrip();
   const access = useTierAccess(activeTrip?.id);
   const pending = usePendingCount();
+  const confirmedMemories = useAllConfirmedMemories();
 
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [tripToDelete, setTripToDelete] = useState<Pick<Trip, "id" | "title"> | null>(null);
+  const [tripToShare, setTripToShare] = useState<Trip | null>(null);
 
   const orderedTrips = useMemo(
     () => sortTripsNewestFirst(tripsQuery.data ?? []),
@@ -161,6 +175,23 @@ function TripsTimelinePage() {
     return cloudDigests.data ?? new Map<string, TripDigest>();
   }, [sessionLoading, user, orderedTrips, guest.cities, guest.entries, cloudDigests.data]);
 
+  const latestCoverPath = useMemo(() => {
+    for (const t of orderedTrips) {
+      const c = digestsByTrip.get(t.id)?.coverPath;
+      if (c) return c;
+    }
+    return pickFirstTripPhotoPath(confirmedMemories.data ?? []);
+  }, [orderedTrips, digestsByTrip, confirmedMemories.data]);
+
+  useOpenGraphMeta({
+    title: orderedTrips[0]
+      ? `${orderedTrips[0].title} & Travel Journal — Touri`
+      : "Trips — Touri",
+    description:
+      "Explore curated travel itineraries, favorite restaurants, landmarks, and photos on Touri.",
+    imageStoragePath: latestCoverPath,
+  });
+
   async function markTripActiveInBackground(targetId: string) {
     if (activeTrip?.id === targetId) return;
     if (!user || targetId.startsWith("guest-")) {
@@ -187,6 +218,38 @@ function TripsTimelinePage() {
       navigate({ to: "/trip/$tripId", params: { tripId: t.id } });
     }
   }
+
+  function handleJumpToMemory(entry: Entry) {
+    if (entry.city_id) {
+      navigate({
+        to: "/city/$cityId",
+        params: { cityId: entry.city_id },
+        hash: `entry-${entry.id}`,
+      });
+    } else if (entry.trip_id) {
+      navigate({
+        to: "/trip/$tripId",
+        params: { tripId: entry.trip_id },
+        hash: `entry-${entry.id}`,
+      });
+    } else {
+      navigate({ to: "/entry/$entryId", params: { entryId: entry.id } });
+    }
+  }
+
+  const shareDialogEntries = useMemo(() => {
+    if (!tripToShare) return [];
+    return (confirmedMemories.data ?? []).filter((e) => e.trip_id === tripToShare.id);
+  }, [tripToShare, confirmedMemories.data]);
+
+  const shareDialogUrl = useMemo(() => {
+    if (!tripToShare || typeof window === "undefined") return undefined;
+    const cities = digestsByTrip.get(tripToShare.id)?.cities ?? [];
+    if (cities.length === 1 && cities[0]) {
+      return `${window.location.origin}/city/${cities[0].id}`;
+    }
+    return `${window.location.origin}/trip/${tripToShare.id}`;
+  }, [tripToShare, digestsByTrip]);
 
   if (tripsQuery.isLoading) {
     return <div className="px-6 py-12 eyebrow">Loading your trips…</div>;
@@ -242,6 +305,12 @@ function TripsTimelinePage() {
         </p>
       </header>
 
+      {/* Interactive Picture-First Thumbnail Strip directly beneath header */}
+      <TripPhotoStrip
+        entries={confirmedMemories.data ?? []}
+        onJumpToEntry={handleJumpToMemory}
+      />
+
       {!!pending.data && (
         <Link
           to="/memories"
@@ -256,7 +325,7 @@ function TripsTimelinePage() {
       )}
 
       {/* Chronological Timeline of Trip Cards (Newest -> Oldest) */}
-      <ol className="relative mx-6 mt-9 border-l border-rule pl-6 space-y-9">
+      <ol className="relative mx-6 mt-9 space-y-9 border-l border-rule pl-6">
         {orderedTrips.map((t) => {
           const digest = digestsByTrip.get(t.id);
           const cities = digest?.cities ?? [];
@@ -283,18 +352,32 @@ function TripsTimelinePage() {
                 <span className="timecode uppercase tracking-[0.14em]">
                   {tripTimelineStamp(t)}
                 </span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setTripToDelete({ id: t.id, title: t.title });
-                  }}
-                  aria-label={`Delete ${t.title}`}
-                  className="inline-flex items-center gap-1 text-[0.62rem] uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-destructive"
-                >
-                  <Trash2 className="size-3" />
-                  <span>Delete</span>
-                </button>
+                <div className="flex items-center gap-3.5">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setTripToShare(t);
+                    }}
+                    aria-label={`Share ${t.title}`}
+                    className="inline-flex items-center gap-1 text-[0.62rem] uppercase tracking-[0.14em] text-accent transition-colors hover:underline"
+                  >
+                    <Share2 className="size-3" />
+                    <span>Share</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setTripToDelete({ id: t.id, title: t.title });
+                    }}
+                    aria-label={`Delete ${t.title}`}
+                    className="inline-flex items-center gap-1 text-[0.62rem] uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-destructive"
+                  >
+                    <Trash2 className="size-3" />
+                    <span>Delete</span>
+                  </button>
+                </div>
               </div>
 
               <button
@@ -361,6 +444,17 @@ function TripsTimelinePage() {
           );
         })}
       </ol>
+
+      <ShareCityGuideDialog
+        open={tripToShare !== null}
+        onOpenChange={(open) => {
+          if (!open) setTripToShare(null);
+        }}
+        entries={shareDialogEntries}
+        tripTitle={tripToShare?.title}
+        shareUrl={shareDialogUrl}
+        coverPhotoPath={tripToShare ? digestsByTrip.get(tripToShare.id)?.coverPath : null}
+      />
 
       <UpgradeDialog
         open={upgradeOpen}

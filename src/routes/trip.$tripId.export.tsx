@@ -1,22 +1,33 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Loader2, Lock, Printer, Share2 } from "lucide-react";
-import { toast } from "sonner";
 import { Require } from "@/components/Require";
 import { Photo } from "@/components/Photo";
+import { ShareCityGuideDialog } from "@/components/ShareCityGuideDialog";
+import { TripPhotoStrip } from "@/components/TripPhotoStrip";
+import {
+  TripTimelineFilterBar,
+  type TimelineCategoryFilter,
+} from "@/components/TripTimelineFilterBar";
 import { UpgradeDialog } from "@/components/UpgradeDialog";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useGuestState } from "@/lib/guestStore";
 import { useSession } from "@/lib/session";
+import {
+  buildPromotionalShareSnippet,
+  formatDayChipLabel,
+  formatTimelineDayHeading,
+  pickFirstTripPhotoPath,
+} from "@/lib/share";
 import { useTierAccess } from "@/lib/tiers";
+import { useOpenGraphMeta } from "@/lib/useOpenGraphMeta";
 import { cn } from "@/lib/utils";
 import { albumDensity, type AlbumMode, type AlbumDensity } from "@/lib/album";
 import {
   KIND_LABEL,
   PRICE_LABEL,
-  fmtDay,
   fmtRange,
   fmtTime,
   type City,
@@ -30,15 +41,19 @@ export const Route = createFileRoute("/trip/$tripId/export")({
       { title: "Editorial trip album — Touri" },
       {
         name: "description",
-        content: "Your travels in a photo-led, print-ready journal, arranged by city and day.",
+        content:
+          "Explore my curated travel itinerary, favorite restaurants, landmarks, and photos on Touri.",
       },
       { property: "og:title", content: "Editorial trip album — Touri" },
       {
         property: "og:description",
-        content: "Your travels in a photo-led, print-ready journal, arranged by city and day.",
+        content:
+          "Explore my curated travel itinerary, favorite restaurants, landmarks, and photos on Touri.",
       },
+      { property: "og:image", content: "/icon-512.png" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "/icon-512.png" },
     ],
   }),
   component: () => (
@@ -175,8 +190,14 @@ export function Album({
 }) {
   const [mode, setMode] = useState<AlbumMode>("auto");
   const [photos, setPhotos] = useState<Record<string, "ready" | "error">>({});
+  const [categoryFilter, setCategoryFilter] = useState<TimelineCategoryFilter>("all");
+  const [dayFilter, setDayFilter] = useState<string | "all">("all");
+  const [cityFilter, setCityFilter] = useState<string | "all">("all");
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
   const access = useTierAccess(trip.id);
 
   const settle = useCallback((id: string, status: "ready" | "error") => {
@@ -192,6 +213,114 @@ export function Album({
   const errorCount = photoIds.filter((id) => photos[id] === "error").length;
   const printReady = readyCount === photoIds.length;
   const density = albumDensity(mode, entries.length, photoIds.length);
+
+  const cityById = useMemo(() => {
+    const map = new Map<string, City>();
+    for (const c of cities) map.set(c.id, c);
+    return map;
+  }, [cities]);
+
+  const cityNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of cities) map.set(c.id, c.name);
+    return map;
+  }, [cities]);
+
+  const entriesWithCity = useMemo(
+    () =>
+      entries.map((e) => {
+        const c = e.city_id ? cityById.get(e.city_id) : undefined;
+        return {
+          ...e,
+          cities: e.cities ?? (c ? { id: c.id, name: c.name, country: c.country } : null),
+        };
+      }),
+    [entries, cityById],
+  );
+
+  const earliestStopStart =
+    cities
+      .map((c) => c.start_date)
+      .filter((d): d is string => Boolean(d))
+      .sort()[0] ?? null;
+  const firstEntryDay = entries[0]?.occurred_at.slice(0, 10) ?? null;
+  const tripAnchorStart = trip.start_date ?? earliestStopStart ?? firstEntryDay ?? null;
+
+  const coverPhotoPath = useMemo(() => pickFirstTripPhotoPath(entries), [entries]);
+  const shareUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/trip/${trip.id}/export`
+      : undefined;
+
+  const promoMeta = useMemo(
+    () =>
+      buildPromotionalShareSnippet({
+        tripName: trip.title,
+        shareUrl: shareUrl ?? "",
+      }),
+    [trip.title, shareUrl],
+  );
+
+  useOpenGraphMeta({
+    title: promoMeta.ogTitle,
+    description: promoMeta.ogDescription,
+    imageStoragePath: coverPhotoPath,
+    url: shareUrl,
+  });
+
+  const dayChipOptions = useMemo(() => {
+    const uniqueDays = Array.from(
+      new Set(entries.map((e) => e.occurred_at.slice(0, 10))),
+    ).sort();
+    return uniqueDays.map((ymd) => ({
+      ymd,
+      label: formatDayChipLabel(ymd, tripAnchorStart),
+    }));
+  }, [entries, tripAnchorStart]);
+
+  const cityChipOptions = useMemo(
+    () => cities.map((c) => ({ id: c.id, name: c.name })),
+    [cities],
+  );
+
+  const matchesScreenFilter = useCallback(
+    (entry: Entry) => {
+      if (cityFilter !== "all" && entry.city_id !== cityFilter) return false;
+      if (categoryFilter !== "all" && entry.kind !== categoryFilter) return false;
+      if (dayFilter !== "all" && entry.occurred_at.slice(0, 10) !== dayFilter) return false;
+      return true;
+    },
+    [cityFilter, categoryFilter, dayFilter],
+  );
+
+  const handleJumpToEntry = useCallback(
+    (entry: Entry) => {
+      const hidden = !matchesScreenFilter(entry);
+      if (hidden) {
+        setCityFilter("all");
+        setCategoryFilter("all");
+        setDayFilter("all");
+      }
+      window.setTimeout(
+        () => {
+          const el = document.getElementById(`entry-${entry.id}`);
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+            setHighlightedId(entry.id);
+            if (highlightTimerRef.current != null) {
+              window.clearTimeout(highlightTimerRef.current);
+            }
+            highlightTimerRef.current = window.setTimeout(() => {
+              setHighlightedId((curr) => (curr === entry.id ? null : curr));
+            }, 2600);
+          }
+        },
+        hidden ? 80 : 10,
+      );
+    },
+    [matchesScreenFilter],
+  );
+
   const { byCity, loose } = useMemo(() => {
     const map = new Map<string, Entry[]>();
     const cityIds = new Set(cities.map((c) => c.id));
@@ -205,7 +334,7 @@ export function Album({
     }
     return { byCity: map, loose: looseItems };
   }, [cities, entries]);
-  const primaryCity = cities.find((c) => byCity.has(c.id))?.name ?? trip.title;
+
   const description = [
     fmtRange(trip.start_date, trip.end_date),
     `${entries.length} memories`,
@@ -214,7 +343,7 @@ export function Album({
     .filter(Boolean)
     .join(" · ");
 
-  async function shareAlbum() {
+  function openShareAlbum() {
     if (!access.canExportAlbum) {
       setUpgradeReason(
         "Digital Album Sharing is included with a Single Trip Pass ($9) or Touri Pro ($29/yr). Unlock this trip to share your finished editorial journal with friends and family.",
@@ -222,22 +351,7 @@ export function Album({
       setUpgradeOpen(true);
       return;
     }
-    const url = window.location.href;
-    try {
-      if (typeof navigator.share === "function") {
-        await navigator.share({
-          title: `Check out my trip to ${primaryCity}!`,
-          text: description,
-          url,
-        });
-      } else {
-        await navigator.clipboard.writeText(url);
-        toast.success("Album link copied — paste it anywhere.");
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      toast.error("Couldn’t share the album — copy the address from your browser.");
-    }
+    setShareOpen(true);
   }
 
   function printAlbum() {
@@ -253,7 +367,7 @@ export function Album({
 
   return (
     <div className={cn("album mx-auto min-h-screen max-w-5xl bg-paper", `album-${density}`)}>
-      <div className="album-toolbar sticky top-0 z-20 border-b border-rule bg-paper/95 backdrop-blur print:hidden">
+      <div className="album-toolbar sticky top-0 z-30 border-b border-rule bg-paper/95 backdrop-blur print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-8">
           <Link
             to="/trip/$tripId"
@@ -285,7 +399,7 @@ export function Album({
             <Button
               variant="outline"
               size="sm"
-              onClick={shareAlbum}
+              onClick={openShareAlbum}
               className="rounded-none shadow-none"
             >
               {access.canExportAlbum ? <Share2 /> : <Lock className="size-3.5" />} Share Digital
@@ -344,6 +458,36 @@ export function Album({
           )}
           <p className="timecode mt-4">{description}</p>
         </header>
+
+        {/* Screen-only interactive picture-first thumbnail strip & filter bar (hidden in print) */}
+        {entries.length > 0 && (
+          <div className="print:hidden">
+            <TripPhotoStrip
+              entries={entriesWithCity}
+              anchorStartDate={tripAnchorStart}
+              cityNameById={cityNameById}
+              onJumpToEntry={handleJumpToEntry}
+              className="px-0"
+            />
+            <TripTimelineFilterBar
+              category={categoryFilter}
+              onCategoryChange={setCategoryFilter}
+              day={dayFilter}
+              onDayChange={setDayFilter}
+              days={dayChipOptions}
+              cities={cityChipOptions}
+              selectedCityId={cityFilter}
+              onCityChange={setCityFilter}
+              onResetAll={() => {
+                setCategoryFilter("all");
+                setDayFilter("all");
+                setCityFilter("all");
+              }}
+              className="top-[3.25rem] -mx-5 px-5 sm:-mx-8 sm:px-8"
+            />
+          </div>
+        )}
+
         {entries.length === 0 && (
           <p className="py-12 text-sm text-muted-foreground">
             No confirmed memories in this trip yet.
@@ -363,11 +507,22 @@ export function Album({
               entries={items}
               density={density}
               settle={settle}
+              tripAnchorStart={tripAnchorStart}
+              matchesScreenFilter={matchesScreenFilter}
+              highlightedId={highlightedId}
             />
           );
         })}
         {loose.length > 0 && (
-          <Chapter title="Along the way" entries={loose} density={density} settle={settle} />
+          <Chapter
+            title="Along the way"
+            entries={loose}
+            density={density}
+            settle={settle}
+            tripAnchorStart={tripAnchorStart}
+            matchesScreenFilter={matchesScreenFilter}
+            highlightedId={highlightedId}
+          />
         )}
         <footer className="mt-8 flex break-inside-avoid items-center justify-between border-t border-rule py-6">
           <span className="eyebrow">Made with Touri</span>
@@ -376,6 +531,16 @@ export function Album({
           </span>
         </footer>
       </main>
+
+      <ShareCityGuideDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        entries={entriesWithCity}
+        tripTitle={trip.title}
+        shareUrl={shareUrl}
+        coverPhotoPath={coverPhotoPath}
+      />
+
       <UpgradeDialog
         open={upgradeOpen}
         onOpenChange={setUpgradeOpen}
@@ -395,13 +560,19 @@ function Chapter({
   entries,
   density,
   settle,
+  tripAnchorStart,
+  matchesScreenFilter,
+  highlightedId,
 }: {
-  number?: string;
+  number?: string | undefined;
   title: string;
-  subtitle?: string;
+  subtitle?: string | undefined;
   entries: Entry[];
   density: AlbumDensity;
   settle: SettlePhoto;
+  tripAnchorStart: string | null;
+  matchesScreenFilter: (entry: Entry) => boolean;
+  highlightedId: string | null;
 }) {
   const days = new Map<string, Entry[]>();
   for (const entry of entries) {
@@ -410,36 +581,59 @@ function Chapter({
     items.push(entry);
     days.set(day, items);
   }
+  const anyVisibleInChapter = entries.some(matchesScreenFilter);
+
   return (
-    <section className="album-chapter mt-6">
-      <header className="album-city-header col-span-full break-inside-avoid break-after-avoid border-t border-rule py-3">
+    <section
+      className={cn(
+        "album-chapter mt-6 w-full",
+        !anyVisibleInChapter && "hidden print:block",
+      )}
+    >
+      <header className="album-city-header col-span-full w-full break-inside-avoid break-after-avoid border-t border-rule py-3">
         <h2 className="display flex items-baseline gap-3 text-3xl leading-tight">
           {number && <span className="timecode">{number}</span>}
           {title}
         </h2>
         {subtitle && <p className="timecode mt-1">{subtitle}</p>}
       </header>
-      {Array.from(days, ([day, items]) => (
-        <div key={day} className="album-day mt-3">
-          <h3 className="album-day-header eyebrow col-span-full break-inside-avoid break-after-avoid border-b border-rule pb-2">
-            {fmtDay(items[0]?.occurred_at ?? day)}
-          </h3>
+      {Array.from(days, ([day, items]) => {
+        const anyVisibleInDay = items.some(matchesScreenFilter);
+        return (
           <div
+            key={day}
             className={cn(
-              "album-grid mt-3 grid gap-4",
-              density === "feature"
-                ? "grid-cols-1"
-                : density === "magazine"
-                  ? "grid-cols-1 sm:grid-cols-2"
-                  : "grid-cols-2 sm:grid-cols-3",
+              "album-day mt-3 w-full",
+              !anyVisibleInDay && "hidden print:block",
             )}
           >
-            {items.map((entry) => (
-              <AlbumEntry key={entry.id} entry={entry} density={density} settle={settle} />
-            ))}
+            <h3 className="album-day-header eyebrow col-span-full w-full break-inside-avoid break-after-avoid border-b border-rule pb-2">
+              {formatTimelineDayHeading(day, tripAnchorStart)}
+            </h3>
+            <div
+              className={cn(
+                "album-grid mt-3 grid w-full gap-4",
+                density === "feature"
+                  ? "grid-cols-1"
+                  : density === "magazine"
+                    ? "grid-cols-1 sm:grid-cols-2"
+                    : "grid-cols-2 sm:grid-cols-3",
+              )}
+            >
+              {items.map((entry) => (
+                <AlbumEntry
+                  key={entry.id}
+                  entry={entry}
+                  density={density}
+                  settle={settle}
+                  screenVisible={matchesScreenFilter(entry)}
+                  highlighted={highlightedId === entry.id}
+                />
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </section>
   );
 }
@@ -498,17 +692,28 @@ function AlbumEntry({
   entry,
   density,
   settle,
+  screenVisible,
+  highlighted,
 }: {
   entry: Entry;
   density: AlbumDensity;
   settle: SettlePhoto;
+  screenVisible: boolean;
+  highlighted: boolean;
 }) {
   const photos = entry.entry_photos ?? [];
   const hasHeading = Boolean(entry.title || entry.place_name);
   const title = entry.title || entry.place_name || entry.body || "Travel memory";
   if (!photos.length) {
     return (
-      <article className="album-strip col-span-full flex break-inside-avoid flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-rule py-2">
+      <article
+        id={`entry-${entry.id}`}
+        className={cn(
+          "album-strip col-span-full flex w-full scroll-mt-28 break-inside-avoid flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-rule py-2 transition-all duration-500",
+          !screenVisible && "hidden print:flex",
+          highlighted && "bg-accent/5 ring-2 ring-inset ring-accent/70",
+        )}
+      >
         <h4 className="display min-w-0 break-words text-base leading-snug">{title}</h4>
         <Metadata entry={entry} />
         {hasHeading && entry.body && (
@@ -523,7 +728,15 @@ function AlbumEntry({
   return (
     <>
       {photos.map((photo, index) => (
-        <article key={photo.id} className="album-card min-w-0 break-inside-avoid">
+        <article
+          key={photo.id}
+          id={index === 0 ? `entry-${entry.id}` : undefined}
+          className={cn(
+            "album-card min-w-0 scroll-mt-28 break-inside-avoid transition-all duration-500",
+            !screenVisible && "hidden print:block",
+            highlighted && "bg-accent/5 p-1.5 ring-2 ring-accent/70 print:p-0 print:ring-0",
+          )}
+        >
           <AlbumPhoto photo={photo} title={title} density={density} settle={settle} />
           <div className="album-caption pt-2">
             <Metadata entry={entry} />

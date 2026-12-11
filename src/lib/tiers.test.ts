@@ -1,5 +1,13 @@
 import { albumDensity } from "./album";
 import {
+  buildPromotionalShareSnippet,
+  buildShareChannelLinks,
+  computeTripDayNumber,
+  formatDayChipLabel,
+  formatTimelineDayHeading,
+  pickFirstTripPhotoPath,
+} from "./share";
+import {
   activateGuestTrip,
   addGuestCity,
   addGuestEntry,
@@ -619,6 +627,49 @@ export function verifyUserJourneys() {
   assert(albumDensity("auto", 10, 12) === "magazine", "6-16 memories use magazine density");
   assert(albumDensity("auto", 3, 24) === "contact", "multi-photo count >= 17 uses contact density");
   assert(albumDensity("magazine", 30, 30) === "magazine", "manual density mode override respected");
+
+  // Day Chips, Timeline Headings, Promotional Share Snippet & Open Graph Cover Selection
+  assert(computeTripDayNumber("2026-10-02", "2026-10-02") === 1, "start date resolves to Day 1");
+  assert(computeTripDayNumber("2026-10-04", "2026-10-02") === 3, "third day resolves to Day 3");
+  assert(formatDayChipLabel("2026-10-03", "2026-10-02") === "Day 2", "day chip formats Day 2");
+  assert(
+    formatTimelineDayHeading("2026-10-02", "2026-10-02").startsWith("Day 1 · "),
+    "timeline day heading prefixes Day N",
+  );
+
+  const entryWithPhoto = makeEntry({
+    id: "p-1",
+    kind: "photo",
+    occurred_at: "2026-05-10T09:00:00.000Z",
+    entry_photos: [{ id: "ph-1", storage_path: "user-1/cover.jpg", sha256: null }],
+  });
+  assert(
+    pickFirstTripPhotoPath([lovedRestaurant, entryWithPhoto]) === "user-1/cover.jpg",
+    "pickFirstTripPhotoPath selects earliest confirmed photo for og:image",
+  );
+
+  const promo = buildPromotionalShareSnippet({
+    tripName: "Philadelphia Weekend",
+    shareUrl: "https://touri.app/city/city-philly",
+    highlights: ["Vernick Food & Drink", "Barnes Foundation"],
+  });
+  assert(
+    promo.teaserText.includes("I curated my Philadelphia Weekend guide on Touri with my favorite restaurants, landmarks, and photos.") &&
+      promo.teaserText.includes("Explore my itinerary and start your own travel journal:") &&
+      promo.fullMessage.endsWith("https://touri.app/city/city-philly"),
+    "promotional share snippet includes enticing teaser and direct shareable URL",
+  );
+
+  const channels = buildShareChannelLinks({
+    subject: promo.title,
+    fullMessage: promo.fullMessage,
+  });
+  assert(
+    channels.smsHref.startsWith("sms:?&body=") &&
+      channels.whatsappHref.startsWith("https://wa.me/?text=") &&
+      channels.emailHref.startsWith("mailto:?subject="),
+    "share channel links build SMS, WhatsApp, and Email deep links",
+  );
 }
 
 export async function runAllVerificationSuites() {

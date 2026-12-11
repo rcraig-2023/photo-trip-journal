@@ -1,28 +1,60 @@
-import { createFileRoute, ClientOnly, Link, useNavigate } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  ClientOnly,
+  Link,
+  useLocation,
+  useNavigate,
+} from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Lock, Plus, Trash2 } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Lock, MapPin, Plus, Share2, Trash2 } from "lucide-react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AddCityDialog } from "@/components/AddCityDialog";
 import { AppShell } from "@/components/AppShell";
 import { DeleteTripDialog } from "@/components/DeleteTripDialog";
 import type { MapPoint } from "@/components/JourneyMap";
 import { Photo } from "@/components/Photo";
+import { PhotoGrid } from "@/components/PhotoGrid";
 import { GhostEntry, ItineraryImporter, SavedIdeas } from "@/components/Planned";
+import { RankedPlaceCard } from "@/components/RankedPlaceCard";
 import { Require } from "@/components/Require";
+import { ShareCityGuideDialog } from "@/components/ShareCityGuideDialog";
+import { TripPhotoStrip } from "@/components/TripPhotoStrip";
 import { TripSwitcherDropdown } from "@/components/TripSwitcherDropdown";
+import {
+  TripTimelineFilterBar,
+  type TimelineCategoryFilter,
+} from "@/components/TripTimelineFilterBar";
 import { UpgradeDialog } from "@/components/UpgradeDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { activateGuestTrip } from "@/lib/guestStore";
 import { useSession } from "@/lib/session";
+import {
+  buildPromotionalShareSnippet,
+  formatDayChipLabel,
+  formatTimelineDayHeading,
+  pickFirstTripPhotoPath,
+} from "@/lib/share";
 import { TIER_LIMITS, useTierAccess } from "@/lib/tiers";
 import {
   fmtRange,
+  fmtTime,
   useCities,
   useEntries,
   usePendingCount,
   useTrip,
+  type Entry,
   type Trip,
 } from "@/lib/touri";
+import { useOpenGraphMeta } from "@/lib/useOpenGraphMeta";
+import { cn } from "@/lib/utils";
 
 const JourneyMap = lazy(() => import("@/components/JourneyMap"));
 
@@ -36,13 +68,19 @@ export const Route = createFileRoute("/trip/$tripId/")({
       { title: "Trip — Touri" },
       {
         name: "description",
-        content: "Every city and memory in this trip, in the order you travelled them.",
+        content:
+          "Explore my curated travel itinerary, favorite restaurants, landmarks, and photos on Touri.",
       },
       { property: "og:title", content: "Trip — Touri" },
       {
         property: "og:description",
-        content: "Every city and memory in this trip, in the order you travelled them.",
+        content:
+          "Explore my curated travel itinerary, favorite restaurants, landmarks, and photos on Touri.",
       },
+      { property: "og:image", content: "/icon-512.png" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "/icon-512.png" },
     ],
   }),
   component: () => (
@@ -60,19 +98,33 @@ function TripDetailPage() {
   const { user } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const hash = useLocation({ select: (l) => l.hash });
 
   const { trip, isLoading } = useTrip(tripId);
   const cities = useCities(tripId);
-  const entries = useEntries({ tripId, limit: 200 });
+  const entries = useEntries({ tripId, limit: 300 });
   const pending = usePendingCount();
   const access = useTierAccess(tripId);
 
+  const [categoryFilter, setCategoryFilter] = useState<TimelineCategoryFilter>("all");
+  const [dayFilter, setDayFilter] = useState<string | "all">("all");
+  const [cityFilter, setCityFilter] = useState<string | "all">("all");
+  const [shareOpen, setShareOpen] = useState(false);
   const [addCityOpen, setAddCityOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [tripToDelete, setTripToDelete] = useState<Pick<Trip, "id" | "title"> | null>(null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const scrolledKeyRef = useRef<string | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
 
   const singleCity = !overview && cities.data?.length === 1 ? cities.data[0] : null;
+
+  useEffect(() => {
+    setCategoryFilter("all");
+    setDayFilter("all");
+    setCityFilter("all");
+  }, [tripId]);
 
   // Keep global '+' quick-add context aligned with whichever trip the user is currently viewing
   useEffect(() => {
@@ -108,6 +160,175 @@ function TripDetailPage() {
     }
   }, [singleCity, navigate]);
 
+  const cityById = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; country: string | null }>();
+    for (const c of cities.data ?? []) {
+      map.set(c.id, { id: c.id, name: c.name, country: c.country });
+    }
+    return map;
+  }, [cities.data]);
+
+  const cityNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of cities.data ?? []) map.set(c.id, c.name);
+    return map;
+  }, [cities.data]);
+
+  const allEntriesWithCities = useMemo(
+    () =>
+      (entries.data ?? []).map((e) => ({
+        ...e,
+        cities:
+          e.cities ??
+          (e.city_id && cityById.has(e.city_id) ? cityById.get(e.city_id)! : null),
+      })),
+    [entries.data, cityById],
+  );
+
+  const confirmedEntries = useMemo(
+    () => allEntriesWithCities.filter((e) => e.status === "confirmed"),
+    [allEntriesWithCities],
+  );
+
+  const baseTimelineEntries = useMemo(
+    () =>
+      allEntriesWithCities
+        .filter((e) => e.status !== "pending" && !(e.status === "planned" && e.date_unknown))
+        .slice()
+        .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)),
+    [allEntriesWithCities],
+  );
+
+  const earliestStopStart =
+    (cities.data ?? [])
+      .map((c) => c.start_date)
+      .filter((d): d is string => Boolean(d))
+      .sort()[0] ?? null;
+  const firstTimelineDay = baseTimelineEntries[0]?.occurred_at.slice(0, 10) ?? null;
+  const tripAnchorStart =
+    trip?.start_date ?? earliestStopStart ?? firstTimelineDay ?? null;
+
+  const coverPhotoPath = useMemo(
+    () => pickFirstTripPhotoPath(allEntriesWithCities),
+    [allEntriesWithCities],
+  );
+
+  const shareUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/trip/${tripId}`
+      : undefined;
+
+  const promoMeta = useMemo(
+    () =>
+      buildPromotionalShareSnippet({
+        tripName: trip?.title ?? "Trip",
+        shareUrl: shareUrl ?? "",
+      }),
+    [trip?.title, shareUrl],
+  );
+
+  useOpenGraphMeta({
+    title: promoMeta.ogTitle,
+    description: promoMeta.ogDescription,
+    imageStoragePath: coverPhotoPath,
+    url: shareUrl,
+  });
+
+  const dayChipOptions = useMemo(() => {
+    const uniqueDays = Array.from(
+      new Set(baseTimelineEntries.map((e) => e.occurred_at.slice(0, 10))),
+    ).sort();
+    return uniqueDays.map((ymd) => ({
+      ymd,
+      label: formatDayChipLabel(ymd, tripAnchorStart),
+    }));
+  }, [baseTimelineEntries, tripAnchorStart]);
+
+  const cityChipOptions = useMemo(
+    () => (cities.data ?? []).map((c) => ({ id: c.id, name: c.name })),
+    [cities.data],
+  );
+
+  const filteredItems = useMemo(
+    () =>
+      baseTimelineEntries
+        .filter((e) => cityFilter === "all" || e.city_id === cityFilter)
+        .filter((e) => categoryFilter === "all" || e.kind === categoryFilter)
+        .filter((e) => dayFilter === "all" || e.occurred_at.slice(0, 10) === dayFilter),
+    [baseTimelineEntries, cityFilter, categoryFilter, dayFilter],
+  );
+
+  const triggerHighlightAndScroll = useCallback((entryId: string) => {
+    const el = document.getElementById(`entry-${entryId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      setHighlightedId(entryId);
+      if (highlightTimerRef.current != null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+      highlightTimerRef.current = window.setTimeout(() => {
+        setHighlightedId((curr) => (curr === entryId ? null : curr));
+      }, 2600);
+    }
+  }, []);
+
+  const handleJumpToEntry = useCallback(
+    (entry: Entry) => {
+      const hiddenByCity = cityFilter !== "all" && entry.city_id !== cityFilter;
+      const hiddenByCategory =
+        categoryFilter !== "all" && entry.kind !== categoryFilter;
+      const hiddenByDay =
+        dayFilter !== "all" && entry.occurred_at.slice(0, 10) !== dayFilter;
+      if (hiddenByCity) setCityFilter("all");
+      if (hiddenByCategory) setCategoryFilter("all");
+      if (hiddenByDay) setDayFilter("all");
+      window.setTimeout(
+        () => {
+          triggerHighlightAndScroll(entry.id);
+        },
+        hiddenByCity || hiddenByCategory || hiddenByDay ? 80 : 10,
+      );
+    },
+    [cityFilter, categoryFilter, dayFilter, triggerHighlightAndScroll],
+  );
+
+  const cleanHash = hash.replace(/^#/, "");
+  const targetEntryId = cleanHash.startsWith("entry-") ? cleanHash.slice("entry-".length) : null;
+  const targetExists =
+    !!targetEntryId && baseTimelineEntries.some((e) => e.id === targetEntryId);
+  const targetVisible =
+    !!targetEntryId && filteredItems.some((e) => e.id === targetEntryId);
+
+  useEffect(() => {
+    if (!targetEntryId) {
+      scrolledKeyRef.current = null;
+      return;
+    }
+    if (targetExists && !targetVisible) {
+      if (cityFilter !== "all") setCityFilter("all");
+      if (categoryFilter !== "all") setCategoryFilter("all");
+      if (dayFilter !== "all") setDayFilter("all");
+    }
+  }, [targetEntryId, targetExists, targetVisible, cityFilter, categoryFilter, dayFilter]);
+
+  useEffect(() => {
+    if (!targetEntryId || !targetVisible) return;
+    const scrollKey = `${tripId}:${targetEntryId}`;
+    if (scrolledKeyRef.current === scrollKey) return;
+
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`entry-${targetEntryId}`);
+      if (el) {
+        scrolledKeyRef.current = scrollKey;
+        triggerHighlightAndScroll(targetEntryId);
+      }
+    }, 80);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [tripId, targetEntryId, targetVisible, triggerHighlightAndScroll]);
+
   if (isLoading) {
     return <div className="px-6 py-12 eyebrow">Opening trip…</div>;
   }
@@ -127,15 +348,11 @@ function TripDetailPage() {
     return <div className="px-6 py-12 eyebrow">Opening {singleCity.name}…</div>;
   }
 
-  const all_ = entries.data ?? [];
-  const memories = all_.filter((e) => e.status !== "planned");
-  const ideas = all_.filter((e) => e.status === "planned" && e.date_unknown);
-  const loosePlans = all_
-    .filter((e) => e.status === "planned" && !e.date_unknown && !e.city_id)
-    .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+  const memories = allEntriesWithCities.filter((e) => e.status !== "planned" && e.status !== "pending");
+  const ideas = allEntriesWithCities.filter((e) => e.status === "planned" && e.date_unknown);
 
-  const coverFor = (cityId: string) =>
-    entries.data?.find((e) => e.city_id === cityId && e.entry_photos?.length)?.entry_photos?.[0]
+  const coverFor = (cId: string) =>
+    allEntriesWithCities.find((e) => e.city_id === cId && e.entry_photos?.length)?.entry_photos?.[0]
       ?.storage_path;
 
   const points: MapPoint[] = (cities.data ?? [])
@@ -155,8 +372,17 @@ function TripDetailPage() {
     }
   }
 
+  const days = new Map<string, Entry[]>();
+  for (const e of filteredItems) {
+    const k = e.occurred_at.slice(0, 10);
+    days.set(k, [...(days.get(k) ?? []), e]);
+  }
+
+  const hasActiveFilter =
+    categoryFilter !== "all" || dayFilter !== "all" || cityFilter !== "all";
+
   return (
-    <div>
+    <div className="pb-12">
       {points.length > 0 && (
         <div className="h-64 w-full overflow-hidden border-b border-rule">
           <ClientOnly fallback={<div className="h-full w-full bg-muted/30" />}>
@@ -183,6 +409,13 @@ function TripDetailPage() {
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2.5">
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.14em] text-accent"
+          >
+            <Share2 className="size-3.5" /> Share Trip
+          </button>
           <ItineraryImporter
             trip={trip}
             cities={cities.data ?? []}
@@ -215,11 +448,36 @@ function TripDetailPage() {
         </div>
       </header>
 
-      {!!pending.data && (
+      {/* Interactive Picture-First Thumbnail Strip directly beneath header */}
+      <TripPhotoStrip
+        entries={confirmedEntries}
+        anchorStartDate={tripAnchorStart}
+        cityNameById={cityNameById}
+        onJumpToEntry={handleJumpToEntry}
+      />
+
+      {/* Sticky Top Filter Bar directly below thumbnail strip */}
+      <TripTimelineFilterBar
+        category={categoryFilter}
+        onCategoryChange={setCategoryFilter}
+        day={dayFilter}
+        onDayChange={setDayFilter}
+        days={dayChipOptions}
+        cities={cityChipOptions}
+        selectedCityId={cityFilter}
+        onCityChange={setCityFilter}
+        onResetAll={() => {
+          setCategoryFilter("all");
+          setDayFilter("all");
+          setCityFilter("all");
+        }}
+      />
+
+      {!hasActiveFilter && !!pending.data && (
         <Link
           to="/memories"
           search={{ tab: "inbox" }}
-          className="mx-6 mt-8 flex items-baseline justify-between border-y border-rule py-4 transition-colors hover:border-accent"
+          className="mx-6 mt-6 flex items-baseline justify-between border-y border-rule py-4 transition-colors hover:border-accent"
         >
           <span className="display text-xl">
             {pending.data} new {pending.data === 1 ? "memory" : "memories"} waiting
@@ -228,17 +486,54 @@ function TripDetailPage() {
         </Link>
       )}
 
-      <SavedIdeas entries={ideas} />
-      {loosePlans.length > 0 && (
+      {!hasActiveFilter && <SavedIdeas entries={ideas} />}
+
+      {/* Compact Destination Chapters Strip when viewing unfiltered multi-city overview */}
+      {!hasActiveFilter && (cities.data?.length ?? 0) > 0 && (
         <section className="mt-8 px-6">
-          <h2 className="eyebrow">Planned</h2>
-          {loosePlans.map((e) => (
-            <GhostEntry key={e.id} entry={e} />
-          ))}
+          <h2 className="eyebrow">Destination Chapters</h2>
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {cities.data?.map((c, i) => {
+              const cover = coverFor(c.id);
+              return (
+                <Link
+                  key={c.id}
+                  to="/city/$cityId"
+                  params={{ cityId: c.id }}
+                  className="group flex items-center gap-3.5 border border-rule bg-paper p-3.5 transition-colors hover:border-accent"
+                >
+                  {cover ? (
+                    <Photo
+                      path={cover}
+                      alt={c.name}
+                      className="size-16 shrink-0"
+                    />
+                  ) : (
+                    <div className="flex size-16 shrink-0 items-center justify-center bg-muted/50">
+                      <span className="timecode">{String(i + 1).padStart(2, "0")}</span>
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <span className="timecode text-[0.65rem]">
+                      Chapter {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <h3 className="display truncate text-2xl leading-tight group-hover:text-accent">
+                      {c.name}
+                    </h3>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {[c.country, fmtRange(c.start_date, c.end_date)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
         </section>
       )}
 
-      {(cities.data?.length ?? 0) === 0 ? (
+      {(cities.data?.length ?? 0) === 0 && (
         <div className="mx-6 mt-10 border border-dashed border-rule bg-paper/60 p-6">
           <p className="text-sm text-muted-foreground">
             No destination chapters added to this trip yet.
@@ -252,38 +547,120 @@ function TripDetailPage() {
             <span>Add First City Chapter</span>
           </button>
         </div>
-      ) : (
-        <ol className="mt-10 pb-8">
-          {cities.data?.map((c, i) => {
-            const cover = coverFor(c.id);
-            return (
-              <li key={c.id} className="px-6">
-                <Link
-                  to="/city/$cityId"
-                  params={{ cityId: c.id }}
-                  className="block border-t border-rule py-6"
-                >
-                  <div className={i % 2 === 0 ? "" : "pl-10"}>
-                    <span className="timecode">{String(i + 1).padStart(2, "0")}</span>
-                    <h2 className="display mt-1 text-4xl">{c.name}</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {c.country ? `${c.country} · ` : ""}
-                      {fmtRange(c.start_date, c.end_date)}
-                    </p>
-                    {cover && (
-                      <Photo
-                        path={cover}
-                        alt={c.name}
-                        className={i % 2 === 0 ? "mt-4 aspect-[3/2] w-full" : "mt-4 aspect-square w-2/3"}
-                      />
-                    )}
-                  </div>
-                </Link>
-              </li>
-            );
-          })}
-        </ol>
       )}
+
+      {/* Sequential Day-by-Day Timeline across the multi-city trip */}
+      {[...days.entries()].map(([day, list]) => (
+        <section key={day} className="mt-9">
+          <h2 className="eyebrow px-6">
+            {formatTimelineDayHeading(day, tripAnchorStart)}
+          </h2>
+          <ol className="mt-2">
+            {list.map((e) => {
+              const entryCityName = e.city_id ? cityNameById.get(e.city_id) : null;
+              return (
+                <li
+                  key={e.id}
+                  id={`entry-${e.id}`}
+                  className={cn(
+                    "scroll-mt-24 px-6 transition-all duration-500",
+                    highlightedId === e.id &&
+                      "bg-accent/5 ring-2 ring-inset ring-accent/70",
+                  )}
+                >
+                  {e.status === "planned" ? (
+                    <GhostEntry entry={e} />
+                  ) : e.kind === "restaurant" || e.kind === "landmark" ? (
+                    <div className="py-3">
+                      {entryCityName && (
+                        <span className="eyebrow mb-1.5 inline-flex items-center gap-1 text-[0.6rem] text-accent">
+                          <MapPin className="size-2.5" />
+                          {entryCityName}
+                        </span>
+                      )}
+                      <RankedPlaceCard entry={e} />
+                    </div>
+                  ) : (
+                    <Link
+                      to="/entry/$entryId"
+                      params={{ entryId: e.id }}
+                      className="flex gap-4 border-t border-rule py-5"
+                    >
+                      <span className="timecode w-12 shrink-0 pt-1">{fmtTime(e.occurred_at)}</span>
+                      <div className="min-w-0 flex-1">
+                        {entryCityName && (
+                          <span className="eyebrow mb-1 inline-flex items-center gap-1 text-[0.6rem] text-accent">
+                            <MapPin className="size-2.5" />
+                            {entryCityName}
+                          </span>
+                        )}
+                        {e.kind === "jot" ? (
+                          <span className="eyebrow mb-1 block">Note</span>
+                        ) : (
+                          <h3 className="display text-[1.75rem] leading-tight">
+                            {e.title ?? "Untitled"}
+                          </h3>
+                        )}
+                        {e.place_name && (
+                          <p className="mt-0.5 text-xs uppercase tracking-[0.14em] text-muted-foreground">
+                            {e.place_name}
+                          </p>
+                        )}
+                        {e.body && (
+                          <p
+                            className={cn(
+                              "text-sm leading-relaxed",
+                              e.kind === "jot"
+                                ? "font-[var(--font-display)] text-lg italic leading-snug"
+                                : "mt-2 text-muted-foreground",
+                            )}
+                          >
+                            {e.kind === "jot" ? `“${e.body}”` : e.body}
+                          </p>
+                        )}
+                        {!!e.entry_photos?.length && (
+                          <PhotoGrid
+                            photos={e.entry_photos}
+                            alt={e.title ?? "Memory"}
+                            className="mt-3"
+                          />
+                        )}
+                      </div>
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ))}
+
+      {filteredItems.length === 0 && hasActiveFilter && (
+        <div className="px-6 py-12 text-sm text-muted-foreground">
+          <p>No memories match the selected filter.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryFilter("all");
+              setDayFilter("all");
+              setCityFilter("all");
+            }}
+            className="mt-3 text-xs uppercase tracking-[0.14em] text-accent"
+          >
+            Reset filters →
+          </button>
+        </div>
+      )}
+
+      <ShareCityGuideDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        entries={confirmedEntries}
+        initialCityId={cityFilter !== "all" ? cityFilter : undefined}
+        tripTitle={trip.title}
+        shareUrl={shareUrl}
+        coverPhotoPath={coverPhotoPath}
+      />
 
       <AddCityDialog
         open={addCityOpen}

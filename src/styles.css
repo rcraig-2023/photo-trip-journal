@@ -171,20 +171,22 @@
   }
 
   .album-content { padding: 0; }
-  .album-toolbar { display: none; }
-  .album-masthead { padding-top: 0; padding-bottom: 5mm; }
+  .album-toolbar { display: none !important; }
+  .album-masthead { padding-top: 0; padding-bottom: 5mm; break-inside: avoid; page-break-inside: avoid; }
   .album-masthead h1 { font-size: 32pt; }
-  .album-chapter { margin-top: 5mm; }
-  .album-city-header { padding: 2mm 0; }
+  .album-chapter { margin-top: 5mm; width: 100%; }
+  .album-city-header { width: 100%; grid-column: 1 / -1; padding: 2mm 0; }
   .album-city-header h2 { font-size: 20pt; }
-  .album-day { margin-top: 3mm; }
-  .album-grid { margin-top: 2mm; gap: 4mm; }
+  .album-day { margin-top: 3mm; width: 100%; }
+  .album-day-header { width: 100%; grid-column: 1 / -1; }
+  .album-grid { margin-top: 2mm; gap: 4mm; width: 100%; }
   .album-feature .album-grid { grid-template-columns: minmax(0, 1fr); gap: 6mm; }
   .album-magazine .album-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .album-contact .album-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .album-card, .album-strip { break-inside: avoid; page-break-inside: avoid; }
   .album-city-header, .album-day-header {
     break-inside: avoid;
+    page-break-inside: avoid;
     break-after: avoid;
     page-break-after: avoid;
   }
@@ -195,6 +197,6 @@
   .album-feature .album-body { font-size: 10pt; }
   .album-magazine .album-body { font-size: 8pt; }
   .album-contact .album-body { font-size: 7pt; line-height: 1.35; }
-  .album-strip { padding: 2mm 0; }
+  .album-strip { padding: 2mm 0; width: 100%; grid-column: 1 / -1; }
   .album-strip-body { max-width: 100%; }
 }
