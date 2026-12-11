@@ -242,47 +242,59 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      {/* Mobile Status Bar (< md) */}
-      {!access.isAuthenticated ? (
-        <div className="flex items-center justify-between gap-3 border-b border-rule bg-paper/95 px-5 py-2.5 text-xs backdrop-blur md:hidden print:hidden">
-          <span className="truncate text-muted-foreground">
-            <span className="font-medium text-foreground">Guest preview</span> · {access.photosUsed}/
-            {TIER_LIMITS.guest.maxPhotos} local photos
-          </span>
-          <div className="flex shrink-0 items-center gap-3">
+      {/* Mobile Top Header Bar (< md): Touri wordmark, tier status, and top-right Account button */}
+      <header className="flex items-center justify-between gap-3 border-b border-rule bg-paper/95 px-5 py-2.5 backdrop-blur md:hidden print:hidden">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            to={trip ? "/trip" : "/"}
+            className="display shrink-0 text-xl tracking-tight text-foreground"
+          >
+            Touri
+          </Link>
+          {!access.isAuthenticated ? (
+            <span className="truncate text-[0.68rem] text-muted-foreground">
+              Guest · {access.photosUsed}/{TIER_LIMITS.guest.maxPhotos} photos
+            </span>
+          ) : (
+            !access.isPaid && (
+              <button
+                type="button"
+                onClick={() => setUpgradeOpen(true)}
+                className="inline-flex truncate items-center gap-1 text-[0.66rem] font-medium uppercase tracking-[0.12em] text-accent"
+              >
+                <Sparkles className="size-3 shrink-0" />
+                <span className="truncate">
+                  Free ({access.photosUsed}/{TIER_LIMITS.free.maxPhotos}) · Unlock
+                </span>
+              </button>
+            )
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2.5">
+          {!access.isAuthenticated && (
             <Link
               to="/auth"
               search={{ mode: "in" }}
-              className="text-[0.68rem] font-medium uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground"
+              className="text-[0.66rem] font-medium uppercase tracking-[0.13em] text-accent underline underline-offset-4"
             >
               Sign in
             </Link>
-            <Link
-              to="/auth"
-              search={{ mode: "up" }}
-              className="text-[0.68rem] font-medium uppercase tracking-[0.14em] text-accent underline underline-offset-4"
-            >
-              Sign up free →
-            </Link>
-          </div>
+          )}
+          <Link
+            to="/settings"
+            aria-label="Account"
+            className={cn(
+              "inline-flex size-8 items-center justify-center rounded-full border transition-colors",
+              isAccountActive
+                ? "border-accent bg-accent/15 text-accent"
+                : "border-rule bg-background text-muted-foreground hover:border-accent/60 hover:text-foreground",
+            )}
+          >
+            <UserRound className="size-4" strokeWidth={isAccountActive ? 1.9 : 1.6} />
+          </Link>
         </div>
-      ) : (
-        !access.isPaid && (
-          <div className="flex items-center justify-between gap-3 border-b border-rule bg-paper/95 px-5 py-2 text-xs backdrop-blur md:hidden print:hidden">
-            <span className="truncate text-muted-foreground">
-              <span className="font-medium text-foreground">Free Explorer</span> · {access.photosUsed}/
-              {TIER_LIMITS.free.maxPhotos} photos · {access.aiScansUsed}/{TIER_LIMITS.free.maxAiScans} AI scans
-            </span>
-            <button
-              type="button"
-              onClick={() => setUpgradeOpen(true)}
-              className="inline-flex shrink-0 items-center gap-1 text-[0.68rem] font-medium uppercase tracking-[0.14em] text-accent"
-            >
-              <Sparkles className="size-3" /> Unlock Trip Pass →
-            </button>
-          </div>
-        )
-      )}
+      </header>
 
       {/* Responsive Website & Mobile Main Content Container */}
       <main className="mx-auto w-full max-w-6xl flex-1 pb-28 md:px-4 md:pb-16 lg:px-6">
@@ -336,28 +348,22 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      {/* Mobile Bottom 4-Slot Tab Bar (< md) */}
+      {/* Mobile Bottom Symmetric 3-Slot Tab Bar (< md): Trips · [ + Add ] · Explore */}
       <nav className="fixed inset-x-0 bottom-0 z-30 w-full border-t border-rule bg-paper/95 backdrop-blur safe-bottom md:hidden print:hidden">
-        <div className="grid grid-cols-4 items-center px-2 pt-2">
+        <div className="grid grid-cols-3 items-center px-4 pt-2">
           <NavItem
             to={trip ? "/trip" : "/"}
             label="Trips"
             icon={Compass}
             isActive={isTripsActive}
           />
-          <NavItem
-            to="/memories"
-            label="Explore"
-            icon={MapPin}
-            badge={pendingBadge}
-            isActive={isExploreActive}
-          />
           <button
+            type="button"
             onClick={() => setOpen((v) => !v)}
             className="flex flex-col items-center gap-1 py-1"
             aria-label="Add"
           >
-            <span className="flex size-9 items-center justify-center rounded-full bg-accent text-accent-foreground">
+            <span className="flex size-10 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-xs">
               <Plus className={cn("size-5 transition-transform", open && "rotate-45")} />
             </span>
             <span className="text-[0.62rem] uppercase tracking-[0.14em] text-muted-foreground">
@@ -365,10 +371,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
           </button>
           <NavItem
-            to="/settings"
-            label="Account"
-            icon={UserRound}
-            isActive={isAccountActive}
+            to="/memories"
+            label="Explore"
+            icon={MapPin}
+            badge={pendingBadge}
+            isActive={isExploreActive}
           />
         </div>
       </nav>
