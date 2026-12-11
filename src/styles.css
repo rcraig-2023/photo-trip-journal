@@ -180,9 +180,13 @@
   .album-day { margin-top: 3mm; width: 100%; }
   .album-day-header { width: 100%; grid-column: 1 / -1; }
   .album-grid { margin-top: 2mm; gap: 4mm; width: 100%; }
-  .album-feature .album-grid { grid-template-columns: minmax(0, 1fr); gap: 6mm; }
-  .album-magazine .album-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .album-contact .album-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .album-feature .album-grid,
+  .album-day-feature .album-grid { grid-template-columns: minmax(0, 1fr); gap: 6mm; }
+  .album-magazine .album-grid,
+  .album-day-magazine .album-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .album-contact .album-grid,
+  .album-day-contact .album-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .album-day-contact .album-card-hero { grid-column: span 2 / span 2; }
   .album-card, .album-strip { break-inside: avoid; page-break-inside: avoid; }
   .album-city-header, .album-day-header {
     break-inside: avoid;
@@ -190,13 +194,21 @@
     break-after: avoid;
     page-break-after: avoid;
   }
-  .album-feature .album-card-title { font-size: 22pt; }
-  .album-magazine .album-card-title { font-size: 13pt; }
-  .album-contact .album-card-title { font-size: 10pt; }
+  .album-feature .album-card-title,
+  .album-day-feature .album-card-title { font-size: 22pt; }
+  .album-magazine .album-card-title,
+  .album-day-magazine .album-card-title,
+  .album-day-contact .album-card-hero .album-card-title { font-size: 13pt; }
+  .album-contact .album-card-title,
+  .album-day-contact .album-card-title { font-size: 10pt; }
   .album-meta { font-size: 7pt; gap: 0 2mm; }
-  .album-feature .album-body { font-size: 10pt; }
-  .album-magazine .album-body { font-size: 8pt; }
-  .album-contact .album-body { font-size: 7pt; line-height: 1.35; }
+  .album-feature .album-body,
+  .album-day-feature .album-body { font-size: 10pt; }
+  .album-magazine .album-body,
+  .album-day-magazine .album-body,
+  .album-day-contact .album-card-hero .album-body { font-size: 8.5pt; }
+  .album-contact .album-body,
+  .album-day-contact .album-body { font-size: 7pt; line-height: 1.35; }
   .album-strip { padding: 2mm 0; width: 100%; grid-column: 1 / -1; }
   .album-strip-body { max-width: 100%; }
 }

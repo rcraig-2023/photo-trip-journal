@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { albumDensity } from "./album";
+import {
+  albumDensity,
+  autoAlbumDensity,
+  autoDayDensity,
+  shouldFeatureHeroPlate,
+} from "./album";
 
 describe("album print density", () => {
   it("uses one column for 1–5 memories", () => {
@@ -18,5 +23,24 @@ describe("album print density", () => {
     expect(albumDensity("feature", 30, 30)).toBe("feature");
     expect(albumDensity("magazine", 2, 2)).toBe("magazine");
     expect(albumDensity("contact", 2, 2)).toBe("contact");
+  });
+  it("adapts overall trip and per-day density from story richness and daily photo count", () => {
+    expect(
+      autoAlbumDensity({ entryCount: 18, photoCount: 18, richStoryCount: 10, dayCount: 4 }),
+    ).toBe("magazine");
+    expect(
+      autoAlbumDensity({ entryCount: 18, photoCount: 32, richStoryCount: 2, dayCount: 4 }),
+    ).toBe("contact");
+    expect(autoDayDensity({ tripDensity: "contact", dayPhotoCount: 1 })).toBe("feature");
+    expect(autoDayDensity({ tripDensity: "contact", dayPhotoCount: 2 })).toBe("magazine");
+    expect(
+      shouldFeatureHeroPlate({
+        dayDensity: "contact",
+        dayPhotoCount: 6,
+        isPrimaryPhoto: true,
+        personalRating: 9.5,
+        bodyLength: 40,
+      }),
+    ).toBe(true);
   });
 });

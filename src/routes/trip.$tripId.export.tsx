@@ -24,7 +24,13 @@ import {
 import { useTierAccess } from "@/lib/tiers";
 import { useOpenGraphMeta } from "@/lib/useOpenGraphMeta";
 import { cn } from "@/lib/utils";
-import { albumDensity, type AlbumMode, type AlbumDensity } from "@/lib/album";
+import {
+  LONG_STORY_CHAR_THRESHOLD,
+  autoAlbumDensity,
+  autoDayDensity,
+  shouldFeatureHeroPlate,
+  type AlbumDensity,
+} from "@/lib/album";
 import {
   KIND_LABEL,
   PRICE_LABEL,
@@ -172,13 +178,6 @@ function ExportPage() {
   );
 }
 
-const MODES: { value: AlbumMode; label: string }[] = [
-  { value: "auto", label: "Auto" },
-  { value: "feature", label: "Feature (1-Col)" },
-  { value: "magazine", label: "Magazine (2-Col)" },
-  { value: "contact", label: "Contact Sheet (3-Col)" },
-];
-
 export function Album({
   trip,
   cities,
@@ -188,7 +187,6 @@ export function Album({
   cities: City[];
   entries: Entry[];
 }) {
-  const [mode, setMode] = useState<AlbumMode>("auto");
   const [photos, setPhotos] = useState<Record<string, "ready" | "error">>({});
   const [categoryFilter, setCategoryFilter] = useState<TimelineCategoryFilter>("all");
   const [dayFilter, setDayFilter] = useState<string | "all">("all");
@@ -212,7 +210,18 @@ export function Album({
   const readyCount = photoIds.filter((id) => photos[id] === "ready").length;
   const errorCount = photoIds.filter((id) => photos[id] === "error").length;
   const printReady = readyCount === photoIds.length;
-  const density = albumDensity(mode, entries.length, photoIds.length);
+  const density = useMemo(() => {
+    const richStoryCount = entries.filter(
+      (e) => (e.body?.trim().length ?? 0) >= LONG_STORY_CHAR_THRESHOLD,
+    ).length;
+    const dayCount = new Set(entries.map((e) => e.occurred_at.slice(0, 10))).size;
+    return autoAlbumDensity({
+      entryCount: entries.length,
+      photoCount: photoIds.length,
+      richStoryCount,
+      dayCount,
+    });
+  }, [entries, photoIds.length]);
 
   const cityById = useMemo(() => {
     const map = new Map<string, City>();
@@ -377,25 +386,7 @@ export function Album({
           >
             <ArrowLeft size={16} /> {trip.title}
           </Link>
-          <div role="group" aria-label="Album layout" className="flex max-w-full flex-wrap gap-1">
-            {MODES.map((option) => (
-              <Button
-                key={option.value}
-                size="sm"
-                variant="ghost"
-                aria-pressed={mode === option.value}
-                onClick={() => setMode(option.value)}
-                className={cn(
-                  "rounded-none text-[0.6875rem]",
-                  mode === option.value &&
-                    "bg-foreground text-paper hover:bg-foreground hover:text-paper",
-                )}
-              >
-                {option.label}
-              </Button>
-            ))}
-          </div>
-          <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -599,11 +590,24 @@ function Chapter({
       </header>
       {Array.from(days, ([day, items]) => {
         const anyVisibleInDay = items.some(matchesScreenFilter);
+        const dayPhotoCount = items.reduce(
+          (sum, e) => sum + (e.entry_photos?.length ?? 0),
+          0,
+        );
+        const dayRichStoryCount = items.filter(
+          (e) => (e.body?.trim().length ?? 0) >= LONG_STORY_CHAR_THRESHOLD,
+        ).length;
+        const dayDensity = autoDayDensity({
+          tripDensity: density,
+          dayPhotoCount,
+          dayRichStoryCount,
+        });
         return (
           <div
             key={day}
             className={cn(
               "album-day mt-3 w-full",
+              `album-day-${dayDensity}`,
               !anyVisibleInDay && "hidden print:block",
             )}
           >
@@ -613,9 +617,9 @@ function Chapter({
             <div
               className={cn(
                 "album-grid mt-3 grid w-full gap-4",
-                density === "feature"
+                dayDensity === "feature"
                   ? "grid-cols-1"
-                  : density === "magazine"
+                  : dayDensity === "magazine"
                     ? "grid-cols-1 sm:grid-cols-2"
                     : "grid-cols-2 sm:grid-cols-3",
               )}
@@ -624,7 +628,8 @@ function Chapter({
                 <AlbumEntry
                   key={entry.id}
                   entry={entry}
-                  density={density}
+                  dayDensity={dayDensity}
+                  dayPhotoCount={dayPhotoCount}
                   settle={settle}
                   screenVisible={matchesScreenFilter(entry)}
                   highlighted={highlightedId === entry.id}
@@ -690,13 +695,15 @@ function AlbumPhoto({
 
 function AlbumEntry({
   entry,
-  density,
+  dayDensity,
+  dayPhotoCount,
   settle,
   screenVisible,
   highlighted,
 }: {
   entry: Entry;
-  density: AlbumDensity;
+  dayDensity: AlbumDensity;
+  dayPhotoCount: number;
   settle: SettlePhoto;
   screenVisible: boolean;
   highlighted: boolean;
@@ -704,6 +711,7 @@ function AlbumEntry({
   const photos = entry.entry_photos ?? [];
   const hasHeading = Boolean(entry.title || entry.place_name);
   const title = entry.title || entry.place_name || entry.body || "Travel memory";
+  const bodyLength = entry.body?.trim().length ?? 0;
   if (!photos.length) {
     return (
       <article
@@ -727,49 +735,60 @@ function AlbumEntry({
   // Additional photographs are never dropped: each gets its own compact, unframed plate.
   return (
     <>
-      {photos.map((photo, index) => (
-        <article
-          key={photo.id}
-          id={index === 0 ? `entry-${entry.id}` : undefined}
-          className={cn(
-            "album-card min-w-0 scroll-mt-28 break-inside-avoid transition-all duration-500",
-            !screenVisible && "hidden print:block",
-            highlighted && "bg-accent/5 p-1.5 ring-2 ring-accent/70 print:p-0 print:ring-0",
-          )}
-        >
-          <AlbumPhoto photo={photo} title={title} density={density} settle={settle} />
-          <div className="album-caption pt-2">
-            <Metadata entry={entry} />
-            <h4
-              className={cn(
-                "album-card-title display mt-1 break-words leading-tight",
-                density === "feature"
-                  ? "text-3xl"
-                  : density === "magazine"
-                    ? "text-xl"
-                    : "text-base",
-              )}
-            >
-              {title}
-              {photos.length > 1 && (
-                <span className="ml-2 font-sans text-[0.625rem] text-muted-foreground">
-                  {index + 1}/{photos.length}
-                </span>
-              )}
-            </h4>
-            {index === 0 && hasHeading && entry.body && (
-              <p
+      {photos.map((photo, index) => {
+        const isHero = shouldFeatureHeroPlate({
+          dayDensity,
+          dayPhotoCount,
+          isPrimaryPhoto: index === 0,
+          personalRating: entry.personal_rating,
+          bodyLength,
+        });
+        const cardDensity: AlbumDensity = isHero ? "magazine" : dayDensity;
+        return (
+          <article
+            key={photo.id}
+            id={index === 0 ? `entry-${entry.id}` : undefined}
+            className={cn(
+              "album-card min-w-0 scroll-mt-28 break-inside-avoid transition-all duration-500",
+              isHero && "album-card-hero col-span-2",
+              !screenVisible && "hidden print:block",
+              highlighted && "bg-accent/5 p-1.5 ring-2 ring-accent/70 print:p-0 print:ring-0",
+            )}
+          >
+            <AlbumPhoto photo={photo} title={title} density={cardDensity} settle={settle} />
+            <div className="album-caption pt-2">
+              <Metadata entry={entry} />
+              <h4
                 className={cn(
-                  "album-body mt-2 whitespace-pre-wrap leading-relaxed text-muted-foreground",
-                  density === "feature" ? "text-sm" : "text-xs",
+                  "album-card-title display mt-1 break-words leading-tight",
+                  cardDensity === "feature"
+                    ? "text-3xl"
+                    : cardDensity === "magazine"
+                      ? "text-xl"
+                      : "text-base",
                 )}
               >
-                {entry.body}
-              </p>
-            )}
-          </div>
-        </article>
-      ))}
+                {title}
+                {photos.length > 1 && (
+                  <span className="ml-2 font-sans text-[0.625rem] text-muted-foreground">
+                    {index + 1}/{photos.length}
+                  </span>
+                )}
+              </h4>
+              {index === 0 && hasHeading && entry.body && (
+                <p
+                  className={cn(
+                    "album-body mt-2 whitespace-pre-wrap leading-relaxed text-muted-foreground",
+                    cardDensity === "feature" ? "text-sm" : "text-xs",
+                  )}
+                >
+                  {entry.body}
+                </p>
+              )}
+            </div>
+          </article>
+        );
+      })}
     </>
   );
 }

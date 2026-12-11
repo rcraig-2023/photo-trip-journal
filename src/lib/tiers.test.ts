@@ -1,4 +1,9 @@
-import { albumDensity } from "./album";
+import {
+  albumDensity,
+  autoAlbumDensity,
+  autoDayDensity,
+  shouldFeatureHeroPlate,
+} from "./album";
 import {
   buildPromotionalShareSnippet,
   buildShareChannelLinks,
@@ -622,11 +627,40 @@ export function verifyUserJourneys() {
     "unchecked low-rated places are excluded from shared text",
   );
 
-  // Editorial Album Print Density (AGENTS.md rule)
+  // Editorial Album Print Density (AGENTS.md rule) & Smart Auto-Layout Engine
   assert(albumDensity("auto", 4, 4) === "feature", "1-5 memories use feature density");
   assert(albumDensity("auto", 10, 12) === "magazine", "6-16 memories use magazine density");
   assert(albumDensity("auto", 3, 24) === "contact", "multi-photo count >= 17 uses contact density");
   assert(albumDensity("magazine", 30, 30) === "magazine", "manual density mode override respected");
+
+  assert(
+    autoAlbumDensity({ entryCount: 18, photoCount: 18, richStoryCount: 10, dayCount: 4 }) ===
+      "magazine",
+    "story-heavy 18-photo journal stays in 2-col magazine layout for legible captions",
+  );
+  assert(
+    autoAlbumDensity({ entryCount: 18, photoCount: 32, richStoryCount: 2, dayCount: 4 }) ===
+      "contact",
+    "photo-dense 32-photo trip selects 3-col contact layout automatically",
+  );
+  assert(
+    autoDayDensity({ tripDensity: "contact", dayPhotoCount: 1 }) === "feature",
+    "single-photo day inside a 3-col trip expands to full-width feature plate",
+  );
+  assert(
+    autoDayDensity({ tripDensity: "contact", dayPhotoCount: 2 }) === "magazine",
+    "two-photo day inside a 3-col trip balances into 2-col magazine spread",
+  );
+  assert(
+    shouldFeatureHeroPlate({
+      dayDensity: "contact",
+      dayPhotoCount: 6,
+      isPrimaryPhoto: true,
+      personalRating: 9.5,
+      bodyLength: 40,
+    }) === true,
+    "9.0+ favorite spot promotes to 2-column hero plate inside dense 3-col day",
+  );
 
   // Day Chips, Timeline Headings, Promotional Share Snippet & Open Graph Cover Selection
   assert(computeTripDayNumber("2026-10-02", "2026-10-02") === 1, "start date resolves to Day 1");
