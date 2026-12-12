@@ -663,6 +663,9 @@ function TripDetailPage() {
         tripTitle={trip.title}
         shareUrl={shareUrl}
         coverPhotoPath={coverPhotoPath}
+        scope="trip"
+        trip={trip}
+        cities={cities.data ?? []}
       />
 
       <AddCityDialog

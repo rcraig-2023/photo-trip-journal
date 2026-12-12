@@ -19,6 +19,7 @@ import { Route as AddKindRouteImport } from './routes/add.$kind'
 import { Route as AddPhotosRouteImport } from './routes/add.photos'
 import { Route as CityCityIdRouteImport } from './routes/city.$cityId'
 import { Route as EntryEntryIdRouteImport } from './routes/entry.$entryId'
+import { Route as SharedShareIdRouteImport } from './routes/shared.$shareId'
 import { Route as TripIndexRouteImport } from './routes/trip.index'
 import { Route as TripsNewRouteImport } from './routes/trips.new'
 import { Route as TripTripIdIndexRouteImport } from './routes/trip.$tripId.index'
@@ -74,6 +75,11 @@ const EntryEntryIdRoute = EntryEntryIdRouteImport.update({
   path: '/entry/$entryId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SharedShareIdRoute = SharedShareIdRouteImport.update({
+  id: '/shared/$shareId',
+  path: '/shared/$shareId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TripIndexRoute = TripIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -106,6 +112,7 @@ export interface FileRoutesByFullPath {
   '/add/photos': typeof AddPhotosRoute
   '/city/$cityId': typeof CityCityIdRoute
   '/entry/$entryId': typeof EntryEntryIdRoute
+  '/shared/$shareId': typeof SharedShareIdRoute
   '/trips/new': typeof TripsNewRoute
   '/trip/': typeof TripIndexRoute
   '/trip/$tripId/export': typeof TripTripIdExportRoute
@@ -121,6 +128,7 @@ export interface FileRoutesByTo {
   '/add/photos': typeof AddPhotosRoute
   '/city/$cityId': typeof CityCityIdRoute
   '/entry/$entryId': typeof EntryEntryIdRoute
+  '/shared/$shareId': typeof SharedShareIdRoute
   '/trips/new': typeof TripsNewRoute
   '/trip': typeof TripIndexRoute
   '/trip/$tripId/export': typeof TripTripIdExportRoute
@@ -138,6 +146,7 @@ export interface FileRoutesById {
   '/add/photos': typeof AddPhotosRoute
   '/city/$cityId': typeof CityCityIdRoute
   '/entry/$entryId': typeof EntryEntryIdRoute
+  '/shared/$shareId': typeof SharedShareIdRoute
   '/trips/new': typeof TripsNewRoute
   '/trip/': typeof TripIndexRoute
   '/trip/$tripId/export': typeof TripTripIdExportRoute
@@ -156,6 +165,7 @@ export interface FileRouteTypes {
     | '/add/photos'
     | '/city/$cityId'
     | '/entry/$entryId'
+    | '/shared/$shareId'
     | '/trips/new'
     | '/trip/'
     | '/trip/$tripId/export'
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
     | '/add/photos'
     | '/city/$cityId'
     | '/entry/$entryId'
+    | '/shared/$shareId'
     | '/trips/new'
     | '/trip'
     | '/trip/$tripId/export'
@@ -187,6 +198,7 @@ export interface FileRouteTypes {
     | '/add/photos'
     | '/city/$cityId'
     | '/entry/$entryId'
+    | '/shared/$shareId'
     | '/trips/new'
     | '/trip/'
     | '/trip/$tripId/export'
@@ -204,6 +216,7 @@ export interface RootRouteChildren {
   AddPhotosRoute: typeof AddPhotosRoute
   CityCityIdRoute: typeof CityCityIdRoute
   EntryEntryIdRoute: typeof EntryEntryIdRoute
+  SharedShareIdRoute: typeof SharedShareIdRoute
   TripsNewRoute: typeof TripsNewRoute
 }
 
@@ -279,6 +292,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EntryEntryIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/shared/$shareId': {
+      id: '/shared/$shareId'
+      path: '/shared/$shareId'
+      fullPath: '/shared/$shareId'
+      preLoaderRoute: typeof SharedShareIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/trip/': {
       id: '/trip/'
       path: '/'
@@ -335,6 +355,7 @@ const rootRouteChildren: RootRouteChildren = {
   AddPhotosRoute: AddPhotosRoute,
   CityCityIdRoute: CityCityIdRoute,
   EntryEntryIdRoute: EntryEntryIdRoute,
+  SharedShareIdRoute: SharedShareIdRoute,
   TripsNewRoute: TripsNewRoute,
 }
 export const routeTree = rootRouteImport

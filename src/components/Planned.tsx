@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Camera, CheckCircle, Info, Loader2, Lock, MoreVertical, X } from "lucide-react";
+import { ArrowUpRight, Camera, CheckCircle, FolderPlus, Info, Loader2, Lock, MoreVertical, X } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,6 +36,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { parseItinerary } from "@/lib/ai.functions";
 import { updateGuestEntry } from "@/lib/guestStore";
 import { confirmPlannedWithPhoto } from "@/lib/planned";
+import { parseSavedSourceAttribution } from "@/lib/sharedTrips";
 import { useTierAccess } from "@/lib/tiers";
 import { KIND_LABEL, PRICE_LABEL, fmtTime, type City, type Entry, type Trip } from "@/lib/touri";
 import { cn } from "@/lib/utils";
@@ -425,16 +426,26 @@ function PlanActions({
 
 /** Dashed, muted timeline entry for a planned item. Add a photo or mark it done. */
 export function GhostEntry({ entry }: { entry: Entry }) {
+  const source = parseSavedSourceAttribution(entry.ai_explanation);
   return (
     <div className="my-3 flex w-full gap-4 border border-dashed border-rule px-4 py-4 text-left">
       <span className="timecode w-12 shrink-0 pt-1 opacity-60">{fmtTime(entry.occurred_at)}</span>
-      <span className="min-w-0 flex-1 opacity-60">
+      <span className="min-w-0 flex-1 opacity-80">
         <span className="eyebrow block">Planned · {KIND_LABEL[entry.kind]}</span>
         <span className="display mt-1 block text-2xl leading-tight">{entry.title}</span>
         {entry.place_name && (
           <span className="mt-0.5 block text-xs uppercase tracking-[0.14em] text-muted-foreground">
             {entry.place_name}
           </span>
+        )}
+        {source && (
+          <a
+            href={source.href}
+            className="mt-1.5 inline-flex items-center gap-1 text-[0.68rem] uppercase tracking-[0.12em] text-accent hover:underline"
+          >
+            <span>{source.label}</span>
+            <ArrowUpRight className="size-3" />
+          </a>
         )}
         {entry.body && <span className="mt-2 block text-sm text-muted-foreground">{entry.body}</span>}
       </span>
@@ -445,24 +456,101 @@ export function GhostEntry({ entry }: { entry: Entry }) {
   );
 }
 
-function IdeaCard({ entry }: { entry: Entry }) {
+function IdeaCard({
+  entry,
+  availableTrips,
+}: {
+  entry: Entry;
+  availableTrips?: Pick<Trip, "id" | "title">[] | undefined;
+}) {
+  const qc = useQueryClient();
+  const source = parseSavedSourceAttribution(entry.ai_explanation);
+  const canAssignTrip = !entry.trip_id && Boolean(availableTrips && availableTrips.length > 0);
+
+  async function assignToTrip(targetTripId: string, targetTripTitle: string) {
+    try {
+      const { data: firstCity } = await supabase
+        .from("cities")
+        .select("id")
+        .eq("trip_id", targetTripId)
+        .order("sort_order")
+        .limit(1)
+        .maybeSingle();
+
+      const { error } = await supabase
+        .from("entries")
+        .update({
+          trip_id: targetTripId,
+          city_id: firstCity?.id ?? null,
+        })
+        .eq("id", entry.id);
+      if (error) throw error;
+      await qc.invalidateQueries();
+      toast.success(`Moved "${entry.title ?? "place"}" into ${targetTripTitle}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not assign to trip.");
+    }
+  }
+
   return (
-    <div className="flex w-52 shrink-0 snap-start flex-col border border-dashed border-rule px-4 py-3 text-left">
+    <div className="flex w-56 shrink-0 snap-start flex-col border border-dashed border-rule bg-paper/50 px-4 py-3 text-left">
       <span className="eyebrow">{KIND_LABEL[entry.kind]}</span>
       <span className="display mt-1 line-clamp-2 text-xl leading-tight">{entry.title}</span>
       {entry.place_name && (
         <span className="mt-1 truncate text-xs text-muted-foreground">{entry.place_name}</span>
       )}
-      <span className="mt-auto pt-3">
+      {source && (
+        <a
+          href={source.href}
+          className="mt-1.5 inline-flex items-center gap-0.5 truncate text-[0.65rem] uppercase tracking-[0.11em] text-accent hover:underline"
+          title={source.label}
+        >
+          <span className="truncate">{source.label}</span>
+          <ArrowUpRight className="size-2.5 shrink-0" />
+        </a>
+      )}
+      <div className="mt-auto flex items-center justify-between gap-2 pt-3">
         <PlanActions entry={entry} showInfoBubble />
-      </span>
+        {canAssignTrip && availableTrips && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 border border-rule bg-background px-2 py-1 text-[0.62rem] uppercase tracking-[0.11em] text-accent hover:border-accent"
+              >
+                <FolderPlus className="size-3" />
+                <span>Add to trip</span>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="rounded-sm border-rule bg-paper">
+              {availableTrips.map((t) => (
+                <DropdownMenuItem
+                  key={t.id}
+                  onClick={() => void assignToTrip(t.id, t.title)}
+                  className="text-xs"
+                >
+                  {t.title}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
     </div>
   );
 }
 
 const SAVED_IDEAS_HELPER_KEY = "touri_saved_ideas_helper_collapsed_v1";
 
-export function SavedIdeas({ entries }: { entries: Entry[] }) {
+export function SavedIdeas({
+  entries,
+  title = "Saved Ideas",
+  availableTrips,
+}: {
+  entries: Entry[];
+  title?: string | undefined;
+  availableTrips?: Pick<Trip, "id" | "title">[] | undefined;
+}) {
   const [helperOpen, setHelperOpen] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
     try {
@@ -488,7 +576,7 @@ export function SavedIdeas({ entries }: { entries: Entry[] }) {
   return (
     <section className="mt-8">
       <div className="flex items-center justify-between gap-3 px-6">
-        <h2 className="eyebrow">Saved Ideas</h2>
+        <h2 className="eyebrow">{title}</h2>
         <button
           type="button"
           onClick={() => toggleHelper(!helperOpen)}
@@ -529,7 +617,7 @@ export function SavedIdeas({ entries }: { entries: Entry[] }) {
 
       <div className="mt-3 flex snap-x gap-3 overflow-x-auto px-6 pb-2">
         {entries.map((e) => (
-          <IdeaCard key={e.id} entry={e} />
+          <IdeaCard key={e.id} entry={e} availableTrips={availableTrips} />
         ))}
       </div>
     </section>

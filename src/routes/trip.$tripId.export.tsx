@@ -530,6 +530,9 @@ export function Album({
         tripTitle={trip.title}
         shareUrl={shareUrl}
         coverPhotoPath={coverPhotoPath}
+        scope="album"
+        trip={trip}
+        cities={cities}
       />
 
       <UpgradeDialog

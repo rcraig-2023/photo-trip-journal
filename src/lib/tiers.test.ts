@@ -13,6 +13,13 @@ import {
   pickFirstTripPhotoPath,
 } from "./share";
 import {
+  buildCuratedSharedEntries,
+  buildSanitizedSavedIdeaInsert,
+  buildSharedTripUrl,
+  extractValidatedShareObjectPath,
+  parseSavedSourceAttribution,
+} from "./sharedTrips";
+import {
   activateGuestTrip,
   addGuestCity,
   addGuestEntry,
@@ -703,6 +710,86 @@ export function verifyUserJourneys() {
       channels.whatsappHref.startsWith("https://wa.me/?text=") &&
       channels.emailHref.startsWith("mailto:?subject="),
     "share channel links build SMS, WhatsApp, and Email deep links",
+  );
+
+  // Shared Trips + Saved Inspiration (Scope Curation, Token Validation & Privacy-Safe Saving)
+  const curatedShared = buildCuratedSharedEntries({
+    entries: [lovedRestaurant, dislikedRestaurant, lovedLandmark, entryWithPhoto],
+    scope: "city",
+    selectedCityId: "city-philly",
+    selectedPlaceIds: new Set([lovedRestaurant.id, lovedLandmark.id]),
+    signedPhotoUrlByPath: new Map([
+      ["user-1/cover.jpg", "https://signed.example.com/user-1/cover.jpg?token=abc"],
+    ]),
+    cityById: new Map([
+      ["city-philly", { id: "city-philly", name: "Philadelphia", country: "USA" }],
+    ]),
+  });
+  assert(
+    curatedShared.some((e) => e.id === lovedRestaurant.id) &&
+      curatedShared.some((e) => e.id === lovedLandmark.id) &&
+      curatedShared.some((e) => e.id === entryWithPhoto.id) &&
+      !curatedShared.some((e) => e.id === dislikedRestaurant.id),
+    "curated shared manifest includes checked places & photos while omitting unchecked low-rated places",
+  );
+  assert(
+    curatedShared.find((e) => e.id === entryWithPhoto.id)?.entry_photos[0]?.storage_path ===
+      "https://signed.example.com/user-1/cover.jpg?token=abc",
+    "curated shared manifest attaches pre-signed photo URLs for cross-account viewing",
+  );
+
+  const sharedRest = curatedShared.find((e) => e.id === lovedRestaurant.id)!;
+  const savedIdeaRow = buildSanitizedSavedIdeaInsert({
+    recipientUserId: "recipient-user-2",
+    targetTripId: "recipient-trip-1",
+    targetCityId: "recipient-city-1",
+    sharedEntry: sharedRest,
+    ownerDisplayName: "Rica",
+    guideTitle: "Philadelphia Weekend",
+    shareHref: "/shared/abc123xyz0?k=tok",
+  });
+  assert(
+    savedIdeaRow.status === "planned" &&
+      savedIdeaRow.date_unknown === true &&
+      savedIdeaRow.body === null &&
+      savedIdeaRow.personal_rating === null &&
+      !("entry_photos" in savedIdeaRow),
+    "Save to My Trip stores planned Saved Idea without copying personal photos, diary text, or personal rating",
+  );
+  const parsedAttr = parseSavedSourceAttribution(savedIdeaRow.ai_explanation);
+  assert(
+    parsedAttr?.label === "From Rica’s Philadelphia Weekend" &&
+      parsedAttr.href === "/shared/abc123xyz0?k=tok" &&
+      parsedAttr.sourceEntryId === lovedRestaurant.id,
+    "Saved Idea preserves clickable source attribution back to the original shared trip",
+  );
+
+  const fakePayload = Buffer.from(
+    JSON.stringify({ url: "memories/owner-uuid/shares/k8m3p9x2q4.json" }),
+  ).toString("base64url");
+  const fakeJwt = `eyJhbGciOiJIUzI1NiJ9.${fakePayload}.sig`;
+  assert(
+    extractValidatedShareObjectPath("k8m3p9x2q4", fakeJwt) ===
+      "memories/owner-uuid/shares/k8m3p9x2q4.json",
+    "valid share JWT resolves strictly to owner share manifest path",
+  );
+  assert(
+    extractValidatedShareObjectPath("different99", fakeJwt) === null,
+    "mismatched shareId is rejected by token path validator",
+  );
+  const builtShareUrl = buildSharedTripUrl({
+    origin: "https://touri.app",
+    shareId: "k8m3p9x2q4",
+    accessKey: fakeJwt,
+    guideTitle: "Portugal",
+    ownerDisplayName: "Rica",
+    scope: "trip",
+  });
+  assert(
+    builtShareUrl.startsWith("https://touri.app/shared/k8m3p9x2q4?") &&
+      builtShareUrl.includes("t=Portugal") &&
+      builtShareUrl.includes("by=Rica"),
+    "shared trip URL encodes shareId, access token, and invite cover metadata",
   );
 }
 

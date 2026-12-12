@@ -155,6 +155,26 @@ export function useAllConfirmedMemories() {
   return query;
 }
 
+export function useUnassignedSavedIdeas() {
+  const { user, loading } = useSession();
+
+  return useQuery({
+    queryKey: ["unassigned-saved-ideas", user?.id ?? null],
+    enabled: !loading && !!user,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("entries")
+        .select("*, entry_photos(id, storage_path, sha256)")
+        .eq("status", "planned")
+        .eq("date_unknown", true)
+        .is("trip_id", null)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as unknown as Entry[];
+    },
+  });
+}
+
 export const KIND_LABEL: Record<Kind, string> = {
   photo: "Photos",
   jot: "Note",
@@ -430,6 +450,9 @@ export function useEntry(id?: string) {
 const urlCache = new Map<string, string>();
 
 export async function signedUrl(path: string) {
+  if (/^https?:\/\//i.test(path) || path.startsWith("data:") || path.startsWith("blob:")) {
+    return path;
+  }
   if (path.startsWith("guest://")) {
     return resolveGuestPhotoUrl(path);
   }

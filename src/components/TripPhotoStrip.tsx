@@ -26,12 +26,14 @@ export function TripPhotoStrip({
   anchorStartDate,
   onJumpToEntry,
   cityNameById,
+  readOnly = false,
   className,
 }: {
   entries: Entry[];
   anchorStartDate?: string | null | undefined;
   onJumpToEntry?: ((entry: Entry) => void) | undefined;
   cityNameById?: Map<string, string> | undefined;
+  readOnly?: boolean | undefined;
   className?: string | undefined;
 }) {
   const [selected, setSelected] = useState<StripItem | null>(null);
@@ -236,15 +238,17 @@ export function TripPhotoStrip({
                       <span>Highlight in Timeline</span>
                     </button>
                   )}
-                  <Link
-                    to="/entry/$entryId"
-                    params={{ entryId: activeEntry.id }}
-                    onClick={() => setSelected(null)}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 bg-primary px-3.5 py-2.5 text-xs uppercase tracking-[0.14em] text-primary-foreground"
-                  >
-                    <span>Open Full Entry</span>
-                    <ArrowUpRight className="size-3.5" />
-                  </Link>
+                  {!readOnly && (
+                    <Link
+                      to="/entry/$entryId"
+                      params={{ entryId: activeEntry.id }}
+                      onClick={() => setSelected(null)}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 bg-primary px-3.5 py-2.5 text-xs uppercase tracking-[0.14em] text-primary-foreground"
+                    >
+                      <span>Open Full Entry</span>
+                      <ArrowUpRight className="size-3.5" />
+                    </Link>
+                  )}
                 </div>
               </div>
             </div>

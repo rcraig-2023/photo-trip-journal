@@ -1,12 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { ArrowUpRight } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { Require } from "@/components/Require";
 import { Photo } from "@/components/Photo";
 import { deleteGuestEntries, updateGuestEntry } from "@/lib/guestStore";
+import { parseSavedSourceAttribution } from "@/lib/sharedTrips";
 import { KIND_LABEL, PRICE_LABEL, fmtTime, useCity, useEntry, type Kind } from "@/lib/touri";
 import { cn } from "@/lib/utils";
 
@@ -200,10 +202,25 @@ function EntryPage() {
         )}
 
         <div className={cn("px-6 pt-8", hasPhotos && "lg:col-span-6 lg:px-0 lg:pt-0")}>
-        <span className="eyebrow">
-          {KIND_LABEL[e.kind as Kind]} · {fmtTime(e.occurred_at)}
-          {e.cities ? ` · ${e.cities.name}` : ""}
-        </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="eyebrow">
+            {KIND_LABEL[e.kind as Kind]} · {fmtTime(e.occurred_at)}
+            {e.cities ? ` · ${e.cities.name}` : ""}
+          </span>
+          {(() => {
+            const src = parseSavedSourceAttribution(e.ai_explanation);
+            if (!src) return null;
+            return (
+              <a
+                href={src.href}
+                className="inline-flex items-center gap-1 text-[0.68rem] uppercase tracking-[0.13em] text-accent hover:underline"
+              >
+                <span>{src.label}</span>
+                <ArrowUpRight className="size-3" />
+              </a>
+            );
+          })()}
+        </div>
         <input
           value={title}
           onChange={(ev) => setTitle(ev.target.value)}

@@ -9,9 +9,27 @@ import { useGuestState } from "@/lib/guestStore";
 import { useSession } from "@/lib/session";
 import { syncGuestToSupabase } from "@/lib/uploadQueue";
 
+const POST_AUTH_REDIRECT_KEY = "touri_post_auth_redirect";
+
+export function sanitizeInternalRedirect(raw?: string | null): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return null;
+  return trimmed;
+}
+
 export const Route = createFileRoute("/auth")({
-  validateSearch: (search: Record<string, unknown>): { mode?: "in" | "up" } =>
-    search["mode"] === "in" || search["mode"] === "up" ? { mode: search["mode"] } : {},
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { mode?: "in" | "up" | undefined; redirect?: string | undefined } => ({
+    ...(search["mode"] === "in" || search["mode"] === "up"
+      ? { mode: search["mode"] }
+      : {}),
+    ...(typeof search["redirect"] === "string" &&
+    sanitizeInternalRedirect(search["redirect"])
+      ? { redirect: sanitizeInternalRedirect(search["redirect"])! }
+      : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Sign in — Touri travel diary" },
@@ -46,6 +64,22 @@ function AuthPage() {
   const { user } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const safeRedirect = sanitizeInternalRedirect(search.redirect);
+
+  function goToDestination() {
+    if (typeof window !== "undefined") {
+      const stored = sanitizeInternalRedirect(
+        window.sessionStorage.getItem(POST_AUTH_REDIRECT_KEY),
+      );
+      window.sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+      const target = safeRedirect ?? stored;
+      if (target) {
+        window.location.replace(target);
+        return;
+      }
+    }
+    navigate({ to: "/" });
+  }
 
   useEffect(() => {
     if (!user) return;
@@ -59,13 +93,14 @@ function AuthPage() {
         );
         await qc.invalidateQueries();
       }
-      if (active) navigate({ to: "/" });
+      if (active) goToDestination();
     }
     void syncAndRedirect();
     return () => {
       active = false;
     };
-  }, [user, navigate, qc]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, navigate, qc, safeRedirect]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -74,7 +109,11 @@ function AuthPage() {
         setBusy(true);
         const { error } = await supabase.auth.signInWithOtp({
           email: email.trim(),
-          options: { emailRedirectTo: window.location.origin },
+          options: {
+            emailRedirectTo: safeRedirect
+              ? `${window.location.origin}${safeRedirect}`
+              : window.location.origin,
+          },
         });
         setBusy(false);
         if (error) {
@@ -136,7 +175,11 @@ function AuthPage() {
         : supabase.auth.signUp({
             email,
             password,
-            options: { emailRedirectTo: window.location.origin },
+            options: {
+              emailRedirectTo: safeRedirect
+                ? `${window.location.origin}${safeRedirect}`
+                : window.location.origin,
+            },
           });
     const { error } = await fn;
     setBusy(false);
@@ -156,6 +199,14 @@ function AuthPage() {
       return;
     }
 
+    if (safeRedirect) {
+      try {
+        window.sessionStorage.setItem(POST_AUTH_REDIRECT_KEY, safeRedirect);
+      } catch {
+        // Ignore sessionStorage errors
+      }
+    }
+
     const result = await lovable.auth.signInWithOAuth("google", {
       redirect_uri: window.location.origin,
     });
@@ -164,7 +215,7 @@ function AuthPage() {
       return;
     }
     if (result.redirected) return;
-    navigate({ to: "/" });
+    goToDestination();
   }
 
   return (
@@ -187,6 +238,17 @@ function AuthPage() {
           Photos from your phone, a few lines at dinner, the church you couldn't name. Touri keeps
           them in order, city by city.
         </p>
+
+        {safeRedirect && (
+          <div className="mt-6 border border-accent/40 bg-paper p-4">
+            <span className="eyebrow flex items-center gap-1.5 text-accent">
+              <Sparkles className="size-3.5" /> Shared Travel Journal Invite
+            </span>
+            <p className="mt-1 text-xs leading-relaxed text-foreground">
+              Sign in or create a free account below — you will return right back to the shared trip so you can browse and save favorite places.
+            </p>
+          </div>
+        )}
 
         {hasGuestMemories && (
           <div className="mt-6 border border-accent/40 bg-paper p-4">

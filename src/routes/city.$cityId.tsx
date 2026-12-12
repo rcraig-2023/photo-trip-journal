@@ -457,6 +457,9 @@ function CityPage() {
         tripTitle={shareGuideName}
         shareUrl={shareUrl}
         coverPhotoPath={coverPhotoPath}
+        scope={isSingleCityTrip ? "trip" : "city"}
+        trip={tripForCity}
+        cities={tripCities.data ?? (city.data ? [city.data] : [])}
       />
 
       <AddCityDialog

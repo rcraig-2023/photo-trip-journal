@@ -46,9 +46,17 @@ function HomeEntry() {
   const hasTrips = (trips.data?.length ?? 0) > 0;
 
   useEffect(() => {
+    if (typeof window !== "undefined" && user) {
+      const pending = window.sessionStorage.getItem("touri_post_auth_redirect");
+      if (pending && pending.startsWith("/") && !pending.startsWith("//")) {
+        window.sessionStorage.removeItem("touri_post_auth_redirect");
+        window.location.replace(pending);
+        return;
+      }
+    }
     if (trips.isLoading || !hasTrips) return;
     navigate({ to: "/trip", replace: true });
-  }, [trips.isLoading, hasTrips, navigate]);
+  }, [user, trips.isLoading, hasTrips, navigate]);
 
   async function signOut() {
     await qc.cancelQueries();

@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { DeleteTripDialog } from "@/components/DeleteTripDialog";
 import { Photo } from "@/components/Photo";
+import { SavedIdeas } from "@/components/Planned";
 import { Require } from "@/components/Require";
 import { ShareCityGuideDialog } from "@/components/ShareCityGuideDialog";
 import { TripPhotoStrip } from "@/components/TripPhotoStrip";
@@ -21,6 +22,7 @@ import {
   useAllConfirmedMemories,
   usePendingCount,
   useTrips,
+  useUnassignedSavedIdeas,
   type City,
   type Entry,
   type Trip,
@@ -86,6 +88,7 @@ function TripsTimelinePage() {
   const access = useTierAccess(activeTrip?.id);
   const pending = usePendingCount();
   const confirmedMemories = useAllConfirmedMemories();
+  const unassignedIdeas = useUnassignedSavedIdeas();
 
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [tripToDelete, setTripToDelete] = useState<Pick<Trip, "id" | "title"> | null>(null);
@@ -270,6 +273,14 @@ function TripsTimelinePage() {
           <Plus className="size-3.5" />
           <span>New Trip</span>
         </Link>
+        {(unassignedIdeas.data?.length ?? 0) > 0 && (
+          <div className="-mx-6 mt-8">
+            <SavedIdeas
+              entries={unassignedIdeas.data ?? []}
+              title="Saved Ideas from Shared Trips"
+            />
+          </div>
+        )}
       </div>
     );
   }
@@ -310,6 +321,15 @@ function TripsTimelinePage() {
         entries={confirmedMemories.data ?? []}
         onJumpToEntry={handleJumpToMemory}
       />
+
+      {/* Unassigned Saved Ideas saved from friends' shared guides */}
+      {(unassignedIdeas.data?.length ?? 0) > 0 && (
+        <SavedIdeas
+          entries={unassignedIdeas.data ?? []}
+          title="Saved Ideas from Shared Trips"
+          availableTrips={orderedTrips}
+        />
+      )}
 
       {!!pending.data && (
         <Link
@@ -454,6 +474,8 @@ function TripsTimelinePage() {
         tripTitle={tripToShare?.title}
         shareUrl={shareDialogUrl}
         coverPhotoPath={tripToShare ? digestsByTrip.get(tripToShare.id)?.coverPath : null}
+        scope="trip"
+        trip={tripToShare}
       />
 
       <UpgradeDialog
