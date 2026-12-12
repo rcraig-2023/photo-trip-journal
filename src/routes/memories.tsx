@@ -185,7 +185,7 @@ function ExplorePage() {
   return (
     <div>
       <header className="px-6 pt-10 pb-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <span className="eyebrow">Places & memories</span>
             <h1 className="display mt-4 text-[3rem] leading-[0.95]">Explore</h1>
@@ -195,7 +195,7 @@ function ExplorePage() {
             <button
               type="button"
               onClick={() => setShareOpen(true)}
-              className="mt-2 inline-flex items-center gap-2 border border-accent bg-accent/10 px-4 py-2.5 text-xs uppercase tracking-[0.16em] text-accent transition-colors hover:bg-accent hover:text-accent-foreground"
+              className="inline-flex h-9 items-center justify-center gap-1.5 border border-accent bg-accent/10 px-3.5 text-xs font-medium uppercase tracking-[0.14em] text-accent transition-colors hover:bg-accent hover:text-accent-foreground"
             >
               <Share2 className="size-3.5" />
               {activeCityName ? `Share ${activeCityName} List` : "Share City List"}
@@ -657,7 +657,7 @@ function InboxTriage({ entries }: { entries: Entry[] }) {
     <>
       <div
         className={cn(
-          "grid grid-cols-3 gap-[2px] sm:grid-cols-4 md:grid-cols-5 md:gap-2 md:px-6 md:pt-4 lg:grid-cols-6",
+          "grid grid-cols-3 gap-1 px-6 pt-4 sm:grid-cols-4 md:grid-cols-5 md:gap-2 lg:grid-cols-6",
           selected.size > 0 && "pb-24",
         )}
       >

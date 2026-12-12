@@ -288,12 +288,18 @@ function TripsTimelinePage() {
   return (
     <div className="pb-12">
       <header className="px-6 pt-10">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="eyebrow">Travel journal</span>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span className="eyebrow">Travel journal</span>
+            <h1 className="display mt-4 text-[3rem] leading-[0.95]">Trips</h1>
+            <p className="mt-2.5 text-sm text-muted-foreground">
+              {orderedTrips.length} {orderedTrips.length === 1 ? "journey" : "journeys"} · Most recent first
+            </p>
+          </div>
           {access.canCreateTrip ? (
             <Link
               to="/trips/new"
-              className="inline-flex items-center gap-1.5 border border-accent bg-accent/10 px-3.5 py-2 text-xs uppercase tracking-[0.16em] text-accent transition-colors hover:bg-accent hover:text-accent-foreground"
+              className="inline-flex h-9 items-center justify-center gap-1.5 border border-accent bg-accent/10 px-3.5 text-xs font-medium uppercase tracking-[0.14em] text-accent transition-colors hover:bg-accent hover:text-accent-foreground"
             >
               <Plus className="size-3.5" />
               <span>New Trip</span>
@@ -302,7 +308,7 @@ function TripsTimelinePage() {
             <button
               type="button"
               onClick={() => setUpgradeOpen(true)}
-              className="inline-flex items-center gap-1.5 border border-rule bg-paper px-3.5 py-2 text-xs uppercase tracking-[0.16em] text-accent transition-colors hover:border-accent"
+              className="inline-flex h-9 items-center justify-center gap-1.5 border border-rule bg-paper px-3.5 text-xs font-medium uppercase tracking-[0.14em] text-accent transition-colors hover:border-accent"
             >
               <Plus className="size-3.5" />
               <span>New Trip</span>
@@ -310,10 +316,6 @@ function TripsTimelinePage() {
             </button>
           )}
         </div>
-        <h1 className="display mt-5 text-[3rem]">Trips</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {orderedTrips.length} {orderedTrips.length === 1 ? "journey" : "journeys"} · Most recent first
-        </p>
       </header>
 
       {/* Interactive Picture-First Thumbnail Strip directly beneath header */}

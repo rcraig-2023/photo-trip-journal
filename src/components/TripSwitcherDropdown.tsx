@@ -104,7 +104,7 @@ export function TripSwitcherDropdown({
             type="button"
             disabled={switchingId !== null}
             aria-label="Switch trip"
-            className="inline-flex max-w-[14rem] items-center gap-1.5 border border-rule bg-paper px-3 py-1.5 text-xs tracking-[0.06em] text-foreground transition-colors hover:border-accent sm:max-w-[18rem]"
+            className="inline-flex h-9 max-w-[14rem] items-center gap-1.5 border border-rule bg-paper px-3.5 text-xs tracking-[0.06em] text-foreground transition-colors hover:border-accent sm:max-w-[18rem]"
           >
             {switchingId ? (
               <Loader2 className="size-3.5 shrink-0 animate-spin text-accent" />

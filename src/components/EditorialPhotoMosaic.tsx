@@ -69,7 +69,7 @@ export function EditorialPhotoMosaic({
   if (!photos.length) return null;
 
   return (
-    <div className={cn("space-y-4 px-3 py-4 md:space-y-6 md:px-6 md:py-6", className)}>
+    <div className={cn("space-y-4 px-6 py-5 md:space-y-6 md:py-6", className)}>
       {groupPhotos(photos).map((group, index) => {
         if (group.pattern === "hero" || group.photos.length === 1) {
           const photo = group.photos[0];

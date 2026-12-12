@@ -162,7 +162,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen w-full flex-col bg-background">
       {/* Desktop / Tablet Website Top Navigation Bar (md and up) */}
       <header className="sticky top-0 z-30 hidden border-b border-rule bg-paper/95 backdrop-blur md:block print:hidden">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-8 lg:px-10">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-6">
           <div className="flex items-center gap-8">
             <Link
               to={trip ? "/trip" : "/"}
@@ -233,7 +233,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => setOpen((v) => !v)}
               aria-label="Add to journal"
-              className="inline-flex items-center gap-1.5 bg-accent px-4 py-2 text-xs font-medium uppercase tracking-[0.15em] text-accent-foreground transition-opacity hover:opacity-90"
+              className="inline-flex h-9 items-center justify-center gap-1.5 bg-accent px-3.5 text-xs font-medium uppercase tracking-[0.14em] text-accent-foreground transition-opacity hover:opacity-90"
             >
               <Plus className={cn("size-3.5 transition-transform", open && "rotate-45")} />
               <span>Add</span>
@@ -296,8 +296,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      {/* Responsive Website & Mobile Main Content Container */}
-      <main className="mx-auto w-full max-w-6xl flex-1 pb-28 md:px-4 md:pb-16 lg:px-6">
+      {/* Responsive Website & Mobile Main Content Container (shares exact max-w-6xl + px-6 grid with navbar) */}
+      <main className="mx-auto w-full max-w-6xl flex-1 pb-28 md:pb-16">
         {children}
       </main>
 

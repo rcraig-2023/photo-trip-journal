@@ -440,7 +440,7 @@ function TripDetailPage() {
           <button
             type="button"
             onClick={() => setTripToDelete({ id: trip.id, title: trip.title })}
-            className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-destructive"
+            className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-destructive sm:ml-auto"
           >
             <Trash2 className="size-3.5" />
             <span>Delete trip</span>
