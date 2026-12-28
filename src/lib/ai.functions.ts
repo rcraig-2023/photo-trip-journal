@@ -351,3 +351,186 @@ export const fetchGoogleRatings = createServerFn({ method: "POST" })
     }
     return { updated, skipped: null };
   });
+
+const GpsPlaceInput = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+
+export type GpsPlaceSuggestion = {
+  name: string;
+  kind: "restaurant" | "landmark" | "photo";
+  place: string;
+  cuisineType: string | null;
+  priceTier: number | null;
+  googleRating: number | null;
+  googleReviewCount: number | null;
+  source: "google_gps" | "osm_gps";
+};
+
+const GOOGLE_PRICE_TO_TIER: Record<string, number> = {
+  PRICE_LEVEL_INEXPENSIVE: 1,
+  PRICE_LEVEL_MODERATE: 2,
+  PRICE_LEVEL_EXPENSIVE: 3,
+  PRICE_LEVEL_VERY_EXPENSIVE: 4,
+};
+
+const FOOD_TYPES = new Set([
+  "restaurant",
+  "cafe",
+  "bakery",
+  "bar",
+  "coffee_shop",
+  "fast_food_restaurant",
+  "brunch_restaurant",
+  "pizza_restaurant",
+  "ramen_restaurant",
+  "sushi_restaurant",
+  "steak_house",
+  "seafood_restaurant",
+  "ice_cream_shop",
+  "dessert_shop",
+  "wine_bar",
+  "pub",
+  "bistro",
+  "meal_takeaway",
+]);
+
+/**
+ * Uses photo EXIF GPS coordinates to identify the restaurant, cafe, or landmark
+ * right where the traveler took the photo (especially helpful for close-up food shots).
+ */
+export const lookupNearbyPlaceByGps = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => GpsPlaceInput.parse(d))
+  .handler(async ({ data }): Promise<GpsPlaceSuggestion | null> => {
+    const key = process.env["GOOGLE_PLACES_API_KEY"];
+
+    if (key) {
+      try {
+        const res = await fetch("https://places.googleapis.com/v1/places:searchNearby", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": key,
+            "X-Goog-FieldMask":
+              "places.displayName,places.primaryType,places.primaryTypeDisplayName,places.formattedAddress,places.rating,places.userRatingCount,places.priceLevel",
+          },
+          body: JSON.stringify({
+            includedTypes: [
+              "restaurant",
+              "cafe",
+              "bakery",
+              "bar",
+              "coffee_shop",
+              "museum",
+              "tourist_attraction",
+              "art_gallery",
+              "historical_landmark",
+            ],
+            maxResultCount: 3,
+            rankPreference: "DISTANCE",
+            locationRestriction: {
+              circle: {
+                center: { latitude: data.lat, longitude: data.lng },
+                radius: 85,
+              },
+            },
+          }),
+        });
+
+        if (res.ok) {
+          const json = (await res.json()) as {
+            places?: {
+              displayName?: { text?: string };
+              primaryType?: string;
+              primaryTypeDisplayName?: { text?: string };
+              formattedAddress?: string;
+              rating?: number;
+              userRatingCount?: number;
+              priceLevel?: string;
+            }[];
+          };
+          const best = json.places?.[0];
+          if (best?.displayName?.text) {
+            const pType = (best.primaryType ?? "").toLowerCase();
+            const isFood =
+              FOOD_TYPES.has(pType) ||
+              pType.includes("restaurant") ||
+              pType.includes("cafe") ||
+              pType.includes("bar") ||
+              pType.includes("bakery") ||
+              pType.includes("coffee");
+            return {
+              name: best.displayName.text,
+              kind: isFood ? "restaurant" : "landmark",
+              place: best.formattedAddress ?? "",
+              cuisineType: isFood ? (best.primaryTypeDisplayName?.text ?? null) : null,
+              priceTier: best.priceLevel ? (GOOGLE_PRICE_TO_TIER[best.priceLevel] ?? null) : null,
+              googleRating: best.rating ?? null,
+              googleReviewCount: best.userRatingCount ?? null,
+              source: "google_gps",
+            };
+          }
+        }
+      } catch (e) {
+        console.error("Google GPS nearby lookup failed", e);
+      }
+    }
+
+    // Fallback: OpenStreetMap Nominatim reverse geocode for named restaurants/cafes/landmarks
+    try {
+      const osmRes = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${data.lat}&lon=${data.lng}&zoom=18&addressdetails=1`,
+        {
+          headers: {
+            Accept: "application/json",
+            "User-Agent": "TouriTravelJournal/1.0",
+          },
+        },
+      );
+      if (!osmRes.ok) return null;
+      const osm = (await osmRes.json()) as {
+        name?: string;
+        category?: string;
+        type?: string;
+        address?: {
+          city?: string;
+          town?: string;
+          village?: string;
+          suburb?: string;
+          country?: string;
+          road?: string;
+        };
+      };
+      const name = osm.name?.trim();
+      if (!name) return null;
+      const cat = (osm.category ?? "").toLowerCase();
+      const typ = (osm.type ?? "").toLowerCase();
+      const isFood =
+        cat === "amenity" &&
+        ["restaurant", "cafe", "bar", "pub", "bakery", "fast_food", "ice_cream", "biergarten"].includes(
+          typ,
+        );
+      const isLandmark =
+        cat === "tourism" || cat === "historic" || (cat === "amenity" && ["arts_centre", "theatre"].includes(typ));
+
+      if (!isFood && !isLandmark) return null;
+      const cityLabel = osm.address?.city ?? osm.address?.town ?? osm.address?.village ?? "";
+      const place = [osm.address?.road, cityLabel, osm.address?.country]
+        .filter(Boolean)
+        .join(", ");
+      return {
+        name,
+        kind: isFood ? "restaurant" : "landmark",
+        place,
+        cuisineType: isFood && typ !== "restaurant" ? typ.replace(/_/g, " ") : null,
+        priceTier: null,
+        googleRating: null,
+        googleReviewCount: null,
+        source: "osm_gps",
+      };
+    } catch {
+      return null;
+    }
+  });

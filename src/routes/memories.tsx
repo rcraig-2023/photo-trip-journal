@@ -2,12 +2,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Check, Info, MapPin, Share2, Sparkles, Trash2, UtensilsCrossed } from "lucide-react";
+import { Check, Grid2x2, Images, Info, Layers, MapPin, Share2, Sparkles, Trash2, UtensilsCrossed } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { EditorialPhotoMosaic } from "@/components/EditorialPhotoMosaic";
 import { Require } from "@/components/Require";
 import { Photo } from "@/components/Photo";
+import { QuickRateInboxDeck } from "@/components/QuickRateInboxDeck";
 import { ShareCityGuideDialog } from "@/components/ShareCityGuideDialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -518,6 +519,7 @@ function Chip({
 
 function InboxTriage({ entries }: { entries: Entry[] }) {
   const qc = useQueryClient();
+  const [viewMode, setViewMode] = useState<"quick" | "grid">("quick");
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [inspection, setInspection] = useState<Entry | null>(null);
   const [busy, setBusy] = useState(false);
@@ -655,6 +657,44 @@ function InboxTriage({ entries }: { entries: Entry[] }) {
 
   return (
     <>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule px-6 py-3">
+        <div className="inline-flex border border-rule bg-background p-0.5 text-[0.68rem] uppercase tracking-[0.13em]">
+          <button
+            type="button"
+            onClick={() => setViewMode("quick")}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-1.5 transition-colors",
+              viewMode === "quick"
+                ? "bg-accent text-accent-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Layers className="size-3" />
+            <span>Quick Rate</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("grid")}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-1.5 transition-colors",
+              viewMode === "grid"
+                ? "bg-accent text-accent-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Grid2x2 className="size-3" />
+            <span>Grid Select</span>
+          </button>
+        </div>
+        <span className="timecode text-xs text-muted-foreground">
+          {entries.length} {entries.length === 1 ? "stop" : "stops"} waiting
+        </span>
+      </div>
+
+      {viewMode === "quick" ? (
+        <QuickRateInboxDeck entries={entries} />
+      ) : (
+      <>
       <div
         className={cn(
           "grid grid-cols-3 gap-1 px-6 pt-4 sm:grid-cols-4 md:grid-cols-5 md:gap-2 lg:grid-cols-6",
@@ -663,6 +703,7 @@ function InboxTriage({ entries }: { entries: Entry[] }) {
       >
         {entries.map((entry) => {
           const photo = entry.entry_photos?.[0];
+          const photoCount = entry.entry_photos?.length ?? 0;
           const isSelected = selected.has(entry.id);
           return (
             <div key={entry.id} className="relative aspect-square overflow-hidden bg-muted">
@@ -687,6 +728,13 @@ function InboxTriage({ entries }: { entries: Entry[] }) {
                   <span className="eyebrow">No photo</span>
                 )}
               </Button>
+
+              {photoCount > 1 && (
+                <span className="pointer-events-none absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 bg-black/70 px-1.5 py-0.5 text-[0.6rem] font-medium tabular-nums text-white">
+                  <Images className="size-2.5" />
+                  {photoCount}
+                </span>
+              )}
 
               <span
                 aria-hidden="true"
@@ -768,6 +816,8 @@ function InboxTriage({ entries }: { entries: Entry[] }) {
             </AlertDialog>
           </div>
         </div>
+      )}
+      </>
       )}
     </>
   );

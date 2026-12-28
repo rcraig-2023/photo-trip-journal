@@ -59,7 +59,9 @@ function AddPhotos() {
   const { trip } = useActiveTrip();
   const cities = useCities(trip?.id);
   const access = useTierAccess(trip?.id);
-  const [cityId, setCityId] = useState<string | null>(cityFromContext ?? null);
+  const [cityId, setCityId] = useState<string | "auto" | null>(
+    cityFromContext ?? "auto",
+  );
 
   useEffect(() => {
     if (cityFromContext) setCityId(cityFromContext);
@@ -92,7 +94,12 @@ function AddPhotos() {
     onQueueChange(() => qc.invalidateQueries());
   }, [qc]);
 
-  const chosenCity = cityId ?? cityFromContext ?? cities.data?.[0]?.id ?? null;
+  const multiCityTrip = (cities.data?.length ?? 0) > 1;
+  const autoSortCities = cityId === "auto" && multiCityTrip;
+  const chosenCity =
+    cityId === "auto"
+      ? (cityFromContext ?? cities.data?.[0]?.id ?? null)
+      : (cityId ?? cityFromContext ?? cities.data?.[0]?.id ?? null);
   const previews = useMemo(() => files.slice(0, 9).map((f) => URL.createObjectURL(f)), [files]);
 
   function onSelectFiles(selected: File[]) {
@@ -144,6 +151,8 @@ function AddPhotos() {
       userId: uid,
       tripId: trip?.id ?? null,
       cityId: chosenCity,
+      cities: cities.data ?? [],
+      autoSortCities,
       maxAiAllowed: access.aiScansRemaining,
     });
     qc.invalidateQueries();
@@ -180,8 +189,7 @@ function AddPhotos() {
       <span className="eyebrow block">Add</span>
       <h1 className="display mt-5 text-[2.8rem]">Photos from your phone</h1>
       <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-        Select as many as you like. Touri shrinks them so they travel light, sorts them by the time
-        they were taken, and files them in New memories. You can leave this screen while it works.
+        Select as many as you like — even a week after your trip. Touri automatically groups photos from the same meal or stop, uses GPS & AI to recognize restaurants and landmarks, and files multi-city dumps into the right city chapter.
       </p>
 
       {/* Tier Quota Indicator */}
@@ -209,13 +217,28 @@ function AddPhotos() {
 
       <h2 className="eyebrow mt-10">City</h2>
       <div className="mt-3 flex flex-wrap gap-2">
+        {multiCityTrip && (
+          <button
+            type="button"
+            onClick={() => setCityId("auto")}
+            className={cn(
+              "border px-4 py-2 text-sm transition-colors",
+              autoSortCities
+                ? "border-accent bg-accent/10 text-accent"
+                : "border-rule text-muted-foreground hover:text-foreground",
+            )}
+          >
+            Auto-sort by date & GPS
+          </button>
+        )}
         {cities.data?.map((c) => (
           <button
             key={c.id}
+            type="button"
             onClick={() => setCityId(c.id)}
             className={cn(
-              "border border-rule px-4 py-2 text-sm",
-              chosenCity === c.id && "border-accent text-accent",
+              "border border-rule px-4 py-2 text-sm transition-colors",
+              !autoSortCities && chosenCity === c.id && "border-accent bg-accent/10 text-accent",
             )}
           >
             {c.name}

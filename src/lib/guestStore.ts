@@ -352,6 +352,7 @@ export function addGuestEntry(input: {
 export async function addGuestPhotoEntry(input: {
   tripId: string | null;
   cityId: string | null;
+  existingEntryId?: string | undefined;
   blob: Blob;
   mime: string;
   width: number;
@@ -370,7 +371,10 @@ export async function addGuestPhotoEntry(input: {
   const tripId = input.tripId ?? ensured.trip.id;
   const cityId = input.cityId ?? ensured.city?.id ?? null;
 
-  const entryId = `guest-entry-${crypto.randomUUID()}`;
+  const existingEntry = input.existingEntryId
+    ? current.entries.find((e) => e.id === input.existingEntryId) ?? null
+    : null;
+  const entryId = existingEntry?.id ?? `guest-entry-${crypto.randomUUID()}`;
   const photoId = `guest-photo-${crypto.randomUUID()}`;
   const storagePath = `guest://${photoId}`;
 
@@ -390,7 +394,7 @@ export async function addGuestPhotoEntry(input: {
     lng: input.lng,
   };
 
-  const entry: Entry = {
+  const entry: Entry = existingEntry ?? {
     id: entryId,
     trip_id: tripId,
     city_id: cityId,
@@ -417,7 +421,7 @@ export async function addGuestPhotoEntry(input: {
 
   saveGuestState({
     ...current,
-    entries: [entry, ...current.entries],
+    entries: existingEntry ? current.entries : [entry, ...current.entries],
     photos: [...current.photos, photo],
   });
 

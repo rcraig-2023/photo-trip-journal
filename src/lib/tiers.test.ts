@@ -13,6 +13,11 @@ import {
   pickFirstTripPhotoPath,
 } from "./share";
 import {
+  clusterPhotosIntoStops,
+  haversineMeters,
+  pickBestCityForPhoto,
+} from "./photoAutomation";
+import {
   buildCuratedSharedEntries,
   buildSanitizedSavedIdeaInsert,
   buildSharedTripUrl,
@@ -790,6 +795,92 @@ export function verifyUserJourneys() {
       builtShareUrl.includes("t=Portugal") &&
       builtShareUrl.includes("by=Rica"),
     "shared trip URL encodes shareId, access token, and invite cover metadata",
+  );
+
+  // Lazy Week-Later Logger Automations: Multi-City Auto-Sort & Same-Meal Photo Clustering
+  const multiCities = [
+    {
+      id: "city-kyoto",
+      name: "Kyoto",
+      start_date: "2026-10-01",
+      end_date: "2026-10-03",
+      lat: 35.0116,
+      lng: 135.7681,
+    },
+    {
+      id: "city-tokyo",
+      name: "Tokyo",
+      start_date: "2026-10-04",
+      end_date: "2026-10-07",
+      lat: 35.6762,
+      lng: 139.6503,
+    },
+  ];
+  assert(
+    pickBestCityForPhoto({
+      capturedAt: "2026-10-05T19:00:00.000Z",
+      lat: 35.6595,
+      lng: 139.7004,
+      cities: multiCities,
+      fallbackCityId: "city-kyoto",
+    }) === "city-tokyo",
+    "GPS proximity auto-sorts Shibuya photo into Tokyo chapter",
+  );
+  assert(
+    pickBestCityForPhoto({
+      capturedAt: "2026-10-02T12:30:00.000Z",
+      lat: null,
+      lng: null,
+      cities: multiCities,
+      fallbackCityId: "city-tokyo",
+    }) === "city-kyoto",
+    "EXIF date range auto-sorts photo without GPS into Kyoto chapter",
+  );
+  assert(
+    haversineMeters(39.9526, -75.1652, 39.9527, -75.1651) < 30,
+    "haversineMeters computes short walking distance accurately",
+  );
+
+  const groupedStops = clusterPhotosIntoStops([
+    {
+      index: 0,
+      capturedAt: "2026-10-05T19:00:00.000Z",
+      hasExplicitExifTime: true,
+      lat: 35.6595,
+      lng: 139.7004,
+      cityId: "city-tokyo",
+    },
+    {
+      index: 1,
+      capturedAt: "2026-10-05T19:12:00.000Z",
+      hasExplicitExifTime: true,
+      lat: 35.65955,
+      lng: 139.70045,
+      cityId: "city-tokyo",
+    },
+    {
+      index: 2,
+      capturedAt: "2026-10-05T19:28:00.000Z",
+      hasExplicitExifTime: true,
+      lat: 35.65952,
+      lng: 139.70042,
+      cityId: "city-tokyo",
+    },
+    // Different spot 20 min later but 1 km away -> must split into a new stop!
+    {
+      index: 3,
+      capturedAt: "2026-10-05T19:48:00.000Z",
+      hasExplicitExifTime: true,
+      lat: 35.6685,
+      lng: 139.705,
+      cityId: "city-tokyo",
+    },
+  ]);
+  assert(
+    groupedStops.length === 2 &&
+      groupedStops[0]?.length === 3 &&
+      groupedStops[1]?.length === 1,
+    "3 photos from same dinner cluster into 1 stop while a spot 1 km away starts a new stop",
   );
 }
 

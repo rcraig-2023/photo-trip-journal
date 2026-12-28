@@ -1,9 +1,18 @@
 import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchGoogleRatings, identifyLandmark } from "@/lib/ai.functions";
+import {
+  fetchGoogleRatings,
+  identifyLandmark,
+  lookupNearbyPlaceByGps,
+} from "@/lib/ai.functions";
 import { blobToDataUrl, optimizePhoto } from "@/lib/images";
 import { ensureEnrichment, findOrCreateLandmark } from "@/lib/landmarks";
+import {
+  clusterPhotosIntoStops,
+  pickBestCityForPhoto,
+  type CityMatchCandidate,
+} from "@/lib/photoAutomation";
 import {
   addGuestPhotoEntry,
   clearGuestState,
@@ -80,7 +89,13 @@ export function clearQueue() {
   set({ items: [], total: 0, uploaded: 0, failed: 0, phase: "idle" });
 }
 
-async function runAi(entryId: string, hash: string, userId: string, dataUrl: string) {
+async function runAi(
+  entryId: string,
+  hash: string,
+  userId: string,
+  dataUrl: string,
+  coords?: { lat: number | null; lng: number | null } | undefined,
+) {
   const { data: cached } = await supabase
     .from("ai_image_results")
     .select("*")
@@ -111,6 +126,38 @@ async function runAi(entryId: string, hash: string, userId: string, dataUrl: str
     });
   }
 
+  let gpsCuisine: string | null = null;
+  let gpsPriceTier: number | null = null;
+  let gpsGoogleRating: number | null = null;
+  let gpsGoogleReviews: number | null = null;
+
+  // Automation #2: If AI vision couldn't identify a close-up food/interior photo
+  // (or returned low confidence), fall back to the photo's EXIF GPS coordinates!
+  const needsGpsHelp =
+    !result.name || result.kind === "photo" || result.confidence < 0.65;
+  if (needsGpsHelp && coords?.lat != null && coords?.lng != null) {
+    try {
+      const gpsPlace = await lookupNearbyPlaceByGps({
+        data: { lat: coords.lat, lng: coords.lng },
+      });
+      if (gpsPlace?.name) {
+        result = {
+          name: gpsPlace.name,
+          kind: gpsPlace.kind,
+          place: gpsPlace.place || result.place,
+          confidence: 0.85,
+          explanation: "Identified automatically from your photo’s GPS location.",
+        };
+        gpsCuisine = gpsPlace.cuisineType;
+        gpsPriceTier = gpsPlace.priceTier;
+        gpsGoogleRating = gpsPlace.googleRating;
+        gpsGoogleReviews = gpsPlace.googleReviewCount;
+      }
+    } catch {
+      // Non-blocking GPS lookup fallback
+    }
+  }
+
   await supabase
     .from("entries")
     .update({
@@ -121,6 +168,13 @@ async function runAi(entryId: string, hash: string, userId: string, dataUrl: str
       ai_confidence: result.confidence,
       ai_explanation: result.explanation || null,
       ai_error: null,
+      ...(result.kind === "restaurant" || result.kind === "landmark"
+        ? { kind: result.kind }
+        : {}),
+      ...(gpsCuisine ? { cuisine_type: gpsCuisine } : {}),
+      ...(gpsPriceTier != null ? { price_tier: gpsPriceTier } : {}),
+      ...(gpsGoogleRating != null ? { google_rating: gpsGoogleRating } : {}),
+      ...(gpsGoogleReviews != null ? { google_review_count: gpsGoogleReviews } : {}),
     })
     .eq("id", entryId);
 
@@ -278,12 +332,27 @@ type BatchContext = {
   userId: string | null; // null = Guest mode (saved locally in IndexedDB)
   tripId: string | null;
   cityId: string | null;
+  cities?: CityMatchCandidate[] | undefined;
+  autoSortCities?: boolean | undefined;
   maxAiAllowed?: number;
 };
 
+type PreparedUploadPhoto = {
+  index: number;
+  file: File;
+  item: QueueItem;
+  opt: Awaited<ReturnType<typeof optimizePhoto>>;
+  capturedAt: string;
+  hasExplicitExifTime: boolean;
+  lat: number | null;
+  lng: number | null;
+  cityId: string | null;
+};
+
 /**
- * Optimize -> dedupe -> upload -> (async) recognise. Keeps running after the
- * user navigates away; a failed AI call never fails the upload.
+ * Optimize -> dedupe -> auto-sort city -> auto-group same-meal/stop clusters ->
+ * upload -> (async) AI vision + GPS restaurant recognition.
+ * Keeps running after the user navigates away; a failed AI call never fails the upload.
  */
 export async function enqueuePhotos(files: File[], ctx: BatchContext) {
   if (!files.length || state.running) return;
@@ -296,67 +365,129 @@ export async function enqueuePhotos(files: File[], ctx: BatchContext) {
   }));
   set({ running: true, phase: "preparing", items, total: files.length, uploaded: 0, failed: 0 });
 
-  const aiJobs: { entryId: string; hash: string; dataUrl: string; itemId: string }[] = [];
+  const prepared: PreparedUploadPhoto[] = [];
+  const seenHashesInBatch = new Set<string>();
   const CONCURRENCY = 3;
-  let cursor = 0;
-  let aiBudgetRemaining = ctx.userId ? (ctx.maxAiAllowed ?? TIER_LIMITS.free.maxAiScans) : 0;
+  let prepCursor = 0;
 
-  async function worker() {
-    while (cursor < files.length) {
-      const index = cursor++;
+  // Phase 1: Optimize, extract EXIF time/GPS, dedupe, and auto-assign city chapter
+  async function prepWorker() {
+    while (prepCursor < files.length) {
+      const index = prepCursor++;
       const file = files[index]!;
       const item = items[index]!;
       try {
         patch(item.id, { status: "optimizing" });
         set({ phase: "optimizing" });
         const opt = await optimizePhoto(file);
-        const capturedAt = opt.meta.capturedAt ?? new Date().toISOString();
 
-        // Stage 0: Guest Mode -> Save locally in browser IndexedDB ($0 server storage)
-        if (!ctx.userId) {
-          patch(item.id, { status: "uploading" });
-          set({ phase: "uploading" });
-          const res = await addGuestPhotoEntry({
-            tripId: ctx.tripId,
-            cityId: ctx.cityId,
-            blob: opt.blob,
-            mime: opt.mime,
-            width: opt.width,
-            height: opt.height,
-            hash: opt.hash,
-            capturedAt,
-            lat: opt.meta.lat,
-            lng: opt.meta.lng,
-          });
-          if ("duplicate" in res) {
+        if (seenHashesInBatch.has(opt.hash)) {
+          patch(item.id, { status: "duplicate", ai: "skipped" });
+          continue;
+        }
+        seenHashesInBatch.add(opt.hash);
+
+        if (ctx.userId) {
+          const { data: dupe } = await supabase
+            .from("entry_photos")
+            .select("id")
+            .eq("sha256", opt.hash)
+            .limit(1)
+            .maybeSingle();
+          if (dupe) {
             patch(item.id, { status: "duplicate", ai: "skipped" });
             continue;
           }
-          patch(item.id, { status: "uploaded", ai: "skipped" });
-          set({ uploaded: state.uploaded + 1 });
+        }
+
+        const hasExplicitExifTime = Boolean(opt.meta.capturedAt);
+        const capturedAt = opt.meta.capturedAt ?? new Date().toISOString();
+        const resolvedCityId =
+          ctx.autoSortCities && ctx.cities && ctx.cities.length > 0
+            ? pickBestCityForPhoto({
+                capturedAt: opt.meta.capturedAt,
+                lat: opt.meta.lat,
+                lng: opt.meta.lng,
+                cities: ctx.cities,
+                fallbackCityId: ctx.cityId,
+              })
+            : ctx.cityId;
+
+        prepared.push({
+          index,
+          file,
+          item,
+          opt,
+          capturedAt,
+          hasExplicitExifTime,
+          lat: opt.meta.lat,
+          lng: opt.meta.lng,
+          cityId: resolvedCityId,
+        });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Could not prepare photo";
+        patch(item.id, { status: "failed", ai: "skipped", error: message });
+        set({ failed: state.failed + 1 });
+        toast.error(`Couldn't add “${file.name}”`, { description: message });
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, files.length) }, prepWorker));
+
+  // Phase 2: Auto-group photos from the same meal or stop into one memory cluster
+  const clusters = clusterPhotosIntoStops(prepared);
+  const aiJobs: {
+    entryId: string;
+    hash: string;
+    dataUrl: string;
+    itemId: string;
+    lat: number | null;
+    lng: number | null;
+  }[] = [];
+  let aiBudgetRemaining = ctx.userId ? (ctx.maxAiAllowed ?? TIER_LIMITS.free.maxAiScans) : 0;
+
+  let clusterCursor = 0;
+  async function uploadClusterWorker() {
+    while (clusterCursor < clusters.length) {
+      const cluster = clusters[clusterCursor++]!;
+      const lead = cluster[0]!;
+      const firstCoords = cluster.find((p) => p.lat != null && p.lng != null);
+
+      try {
+        set({ phase: "uploading" });
+        for (const p of cluster) patch(p.item.id, { status: "uploading" });
+
+        // Guest Mode -> Save locally in browser IndexedDB (grouped into one entry!)
+        if (!ctx.userId) {
+          let sharedEntryId: string | undefined;
+          for (const p of cluster) {
+            const res = await addGuestPhotoEntry({
+              tripId: ctx.tripId,
+              cityId: p.cityId,
+              existingEntryId: sharedEntryId,
+              blob: p.opt.blob,
+              mime: p.opt.mime,
+              width: p.opt.width,
+              height: p.opt.height,
+              hash: p.opt.hash,
+              capturedAt: p.capturedAt,
+              lat: p.lat,
+              lng: p.lng,
+            });
+            if ("duplicate" in res) {
+              patch(p.item.id, { status: "duplicate", ai: "skipped" });
+              continue;
+            }
+            if (!sharedEntryId) sharedEntryId = res.entry.id;
+            patch(p.item.id, { status: "uploaded", ai: "skipped" });
+            set({ uploaded: state.uploaded + 1 });
+          }
           onChanged?.();
           continue;
         }
 
-        const { data: dupe } = await supabase
-          .from("entry_photos")
-          .select("id")
-          .eq("sha256", opt.hash)
-          .limit(1)
-          .maybeSingle();
-        if (dupe) {
-          patch(item.id, { status: "duplicate", ai: "skipped" });
-          continue;
-        }
-
-        patch(item.id, { status: "uploading" });
-        set({ phase: "uploading" });
-        const path = `${ctx.userId}/${crypto.randomUUID()}.${opt.ext}`;
-        const { error: upErr } = await supabase.storage
-          .from("memories")
-          .upload(path, opt.blob, { contentType: opt.mime, upsert: false });
-        if (upErr) throw upErr;
-
+        // Cloud Mode -> Create 1 pending entry for the cluster and attach all its photos
         const shouldRunAi = aiBudgetRemaining > 0;
         if (shouldRunAi) aiBudgetRemaining--;
 
@@ -365,57 +496,78 @@ export async function enqueuePhotos(files: File[], ctx: BatchContext) {
           .insert({
             user_id: ctx.userId,
             trip_id: ctx.tripId,
-            city_id: ctx.cityId,
+            city_id: lead.cityId,
             kind: "photo",
             status: "pending",
             ai_status: shouldRunAi ? "processing" : "none",
-            occurred_at: capturedAt,
+            occurred_at: lead.capturedAt,
           })
           .select("id")
           .single();
         if (entryErr || !entry) throw entryErr ?? new Error("Could not save memory");
 
-        await supabase.from("entry_photos").insert({
-          user_id: ctx.userId,
-          entry_id: entry.id,
-          storage_path: path,
-          sha256: opt.hash,
-          width: opt.width,
-          height: opt.height,
-          bytes: opt.blob.size,
-          mime: opt.mime,
-          captured_at: opt.meta.capturedAt,
-          lat: opt.meta.lat,
-          lng: opt.meta.lng,
-        });
+        let uploadedInCluster = 0;
+        for (const p of cluster) {
+          const path = `${ctx.userId}/${crypto.randomUUID()}.${p.opt.ext}`;
+          const { error: upErr } = await supabase.storage
+            .from("memories")
+            .upload(path, p.opt.blob, { contentType: p.opt.mime, upsert: false });
+          if (upErr) throw upErr;
 
-        if (shouldRunAi) {
-          aiJobs.push({
-            entryId: entry.id,
-            hash: opt.hash,
-            dataUrl: await blobToDataUrl(opt.blob),
-            itemId: item.id,
+          await supabase.from("entry_photos").insert({
+            user_id: ctx.userId,
+            entry_id: entry.id,
+            storage_path: path,
+            sha256: p.opt.hash,
+            width: p.opt.width,
+            height: p.opt.height,
+            bytes: p.opt.blob.size,
+            mime: p.opt.mime,
+            captured_at: p.opt.meta.capturedAt,
+            lat: p.lat,
+            lng: p.lng,
           });
-        } else {
-          patch(item.id, { ai: "skipped" });
+          uploadedInCluster++;
+          patch(p.item.id, { status: "uploaded" });
+          set({ uploaded: state.uploaded + 1 });
         }
 
-        patch(item.id, { status: "uploaded" });
-        set({ uploaded: state.uploaded + 1 });
+        if (uploadedInCluster > 0 && shouldRunAi) {
+          aiJobs.push({
+            entryId: entry.id,
+            hash: lead.opt.hash,
+            dataUrl: await blobToDataUrl(lead.opt.blob),
+            itemId: lead.item.id,
+            lat: firstCoords?.lat ?? null,
+            lng: firstCoords?.lng ?? null,
+          });
+        } else {
+          for (const p of cluster) patch(p.item.id, { ai: "skipped" });
+        }
         onChanged?.();
       } catch (err) {
         const message = err instanceof Error ? err.message : "Upload failed";
-        patch(item.id, { status: "failed", ai: "skipped", error: message });
-        set({ failed: state.failed + 1 });
-        toast.error(`Couldn't add “${file.name}”`, { description: message });
+        for (const p of cluster) {
+          patch(p.item.id, { status: "failed", ai: "skipped", error: message });
+          set({ failed: state.failed + 1 });
+        }
+        toast.error(`Couldn't add “${lead.file.name}”`, { description: message });
       }
     }
   }
 
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, files.length) }, worker));
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, clusters.length) }, uploadClusterWorker),
+  );
   onChanged?.();
 
-  // Recognition runs after upload, two at a time, and never blocks the photos.
+  if (prepared.length > clusters.length && clusters.length > 0) {
+    toast.success(
+      `Auto-grouped ${prepared.length} photos into ${clusters.length} ${clusters.length === 1 ? "stop" : "stops"} in your Inbox.`,
+    );
+  }
+
+  // Phase 3: AI vision + GPS restaurant lookup (one per grouped stop)
   set({ phase: aiJobs.length ? "thinking" : "done" });
   let aiCursor = 0;
 
@@ -425,7 +577,10 @@ export async function enqueuePhotos(files: File[], ctx: BatchContext) {
       const job = aiJobs[index]!;
       patch(job.itemId, { ai: "running" });
       try {
-        await runAi(job.entryId, job.hash, ctx.userId!, job.dataUrl);
+        await runAi(job.entryId, job.hash, ctx.userId!, job.dataUrl, {
+          lat: job.lat,
+          lng: job.lng,
+        });
         patch(job.itemId, { ai: "done" });
       } catch (err) {
         await supabase
