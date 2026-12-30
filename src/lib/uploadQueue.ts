@@ -89,6 +89,17 @@ export function clearQueue() {
   set({ items: [], total: 0, uploaded: 0, failed: 0, phase: "idle" });
 }
 
+function placeMatchesCityHint(
+  place: string | null | undefined,
+  cityHint: string | undefined,
+): boolean {
+  if (!cityHint) return true;
+  if (!place) return false;
+  const targetCity = cityHint.split(",")[0]?.trim().toLowerCase() ?? "";
+  if (!targetCity) return true;
+  return place.toLowerCase().includes(targetCity);
+}
+
 async function runAi(
   entryId: string,
   hash: string,
@@ -114,7 +125,11 @@ async function runAi(
     .eq("image_hash", hash)
     .maybeSingle();
 
-  let result = cached
+  // Only reuse cached AI result if it matches the current trip's city (prevents stale wrong-city cache!)
+  const cacheValidForCity =
+    cached && (!cityHint || placeMatchesCityHint(cached.place_name, cityHint));
+
+  let result = cacheValidForCity
     ? {
         name: cached.name ?? "",
         kind: (cached.kind ?? "photo") as "photo" | "landmark" | "restaurant",
@@ -136,15 +151,38 @@ async function runAi(
       },
     });
     result = fresh;
-    await supabase.from("ai_image_results").insert({
-      user_id: userId,
-      image_hash: hash,
-      name: fresh.name || null,
-      kind: fresh.kind,
-      place_name: fresh.place || null,
-      confidence: fresh.confidence,
-      explanation: fresh.explanation || null,
-    });
+
+    // Ground the result to the traveler's trip city:
+    // - Reject cross-city landmark hallucinations (e.g. guessing London when trip is New York).
+    // - Keep brand/restaurant names (e.g. Canyon Coffee) while pinning place to the trip city!
+    if (cityHint && result.place && !placeMatchesCityHint(result.place, cityHint)) {
+      if (result.kind === "landmark") {
+        result = {
+          name: "",
+          kind: "photo",
+          place: cityHint,
+          confidence: 0,
+          explanation: "",
+        };
+      } else {
+        result = { ...result, place: cityHint };
+      }
+    } else if (cityHint && !result.place) {
+      result = { ...result, place: cityHint };
+    }
+
+    await supabase.from("ai_image_results").upsert(
+      {
+        user_id: userId,
+        image_hash: hash,
+        name: result.name || null,
+        kind: result.kind,
+        place_name: result.place || null,
+        confidence: result.confidence,
+        explanation: result.explanation || null,
+      },
+      { onConflict: "user_id,image_hash" },
+    );
   }
 
   let gpsCuisine: string | null = null;
@@ -553,9 +591,7 @@ export async function enqueuePhotos(files: File[], ctx: BatchContext) {
         if (uploadedInCluster > 0 && shouldRunAi) {
           const matchedCity = ctx.cities?.find((c) => c.id === lead.cityId);
           const cityHint = matchedCity
-            ? [matchedCity.name, (matchedCity as { country?: string | null }).country]
-                .filter(Boolean)
-                .join(", ")
+            ? [matchedCity.name, matchedCity.country].filter(Boolean).join(", ")
             : undefined;
           aiJobs.push({
             entryId: entry.id,

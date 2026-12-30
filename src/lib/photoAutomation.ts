@@ -1,6 +1,7 @@
 export type CityMatchCandidate = {
   id: string;
   name: string;
+  country?: string | null | undefined;
   start_date: string | null;
   end_date: string | null;
   lat: number | null;

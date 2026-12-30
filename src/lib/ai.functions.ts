@@ -84,8 +84,9 @@ export const identifyLandmark = createServerFn({ method: "POST" })
           role: "system",
           content: `You identify places in travel photos. ${locationContext} Reply with strict JSON only: {"name": string, "kind": "landmark"|"restaurant"|"photo", "place": string, "confidence": number between 0 and 1, "explanation": string}. "place" is "City, Country". "explanation" is one short sentence starting "This photo appears to show".
 Rules:
-- NEVER guess a venue in a different city or country than the traveler's trip destination unless unmistakable text/signage in the photo explicitly proves otherwise.
-- If the photo shows food, drinks, or an art exhibition without clear venue signage and no GPS hint confirms the venue name, return name "", kind "photo" (or "restaurant" only if clearly a meal/cafe), confidence 0, and place equal to the trip destination. Never guess.`,
+- ALWAYS set "place" to the traveler's trip destination (${data.cityHint ?? "City, Country"}) when provided — even if a coffee cup, bag, or brand logo mentions another city (for example, "Canyon Coffee LA" has a New York location).
+- NEVER guess a landmark or gallery in a different city or country than the traveler's trip destination.
+- If the photo shows food, drinks, or an art exhibition without clear signage confirming a venue in ${data.cityHint ?? "the trip city"} and no GPS hint confirms the venue name, return name "", kind "photo" (or "restaurant" only if clearly a meal/cafe), confidence 0, and place "${data.cityHint ?? ""}". Never guess.`,
         },
         {
           role: "user",
