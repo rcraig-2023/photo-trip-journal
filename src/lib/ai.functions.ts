@@ -43,7 +43,11 @@ function parseJson<T>(raw: string): T | null {
   }
 }
 
-const IdentifyInput = z.object({ imageDataUrl: z.string().min(32).max(6_000_000) });
+const IdentifyInput = z.object({
+  imageDataUrl: z.string().min(32).max(6_000_000),
+  cityHint: z.string().max(200).optional(),
+  gpsPlaceHint: z.string().max(250).optional(),
+});
 
 export const identifyLandmark = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -66,18 +70,32 @@ export const identifyLandmark = createServerFn({ method: "POST" })
       }
     }
 
+    const locationContext = [
+      data.cityHint ? `The traveler's trip destination is: ${data.cityHint}.` : null,
+      data.gpsPlaceHint ? `The photo's GPS coordinates point near: ${data.gpsPlaceHint}.` : null,
+    ]
+      .filter(Boolean)
+      .join(" ");
+
     const raw = await askGemini({
       model: MODEL,
       messages: [
         {
           role: "system",
-          content:
-            'You identify places in travel photos. Reply with strict JSON only: {"name": string, "kind": "landmark"|"restaurant"|"photo", "place": string, "confidence": number between 0 and 1, "explanation": string}. "place" is "City, Country". "explanation" is one short sentence starting "This photo appears to show". If you cannot recognise a specific place, use name "" , kind "photo", confidence 0 and an empty explanation. Never guess.',
+          content: `You identify places in travel photos. ${locationContext} Reply with strict JSON only: {"name": string, "kind": "landmark"|"restaurant"|"photo", "place": string, "confidence": number between 0 and 1, "explanation": string}. "place" is "City, Country". "explanation" is one short sentence starting "This photo appears to show".
+Rules:
+- NEVER guess a venue in a different city or country than the traveler's trip destination unless unmistakable text/signage in the photo explicitly proves otherwise.
+- If the photo shows food, drinks, or an art exhibition without clear venue signage and no GPS hint confirms the venue name, return name "", kind "photo" (or "restaurant" only if clearly a meal/cafe), confidence 0, and place equal to the trip destination. Never guess.`,
         },
         {
           role: "user",
           content: [
-            { type: "text", text: "What place is this? JSON only." },
+            {
+              type: "text",
+              text: data.cityHint
+                ? `What place in ${data.cityHint} is this? JSON only.`
+                : "What place is this? JSON only.",
+            },
             { type: "image_url", image_url: { url: data.imageDataUrl } },
           ],
         },

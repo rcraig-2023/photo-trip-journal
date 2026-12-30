@@ -16,8 +16,9 @@ export type ClusterablePhoto = {
   cityId: string | null;
 };
 
-export const SAME_STOP_WINDOW_MS = 45 * 60 * 1000; // 45 minutes
-export const SAME_STOP_MAX_METERS = 150; // 150 meters
+export const SAME_STOP_WINDOW_MS = 30 * 60 * 1000; // 30 minutes when GPS confirms same venue
+export const SAME_STOP_NO_GPS_WINDOW_MS = 5 * 60 * 1000; // 5 minutes burst window when GPS is missing
+export const SAME_STOP_MAX_METERS = 60; // 60 meters (keeps separate Manhattan blocks apart)
 export const CITY_GPS_MATCH_MAX_METERS = 80_000; // 80 km metro radius
 
 const EARTH_RADIUS_M = 6_371_000;
@@ -168,18 +169,20 @@ export function clusterPhotosIntoStops<T extends ClusterablePhoto>(photos: T[]):
     const deltaMs = Math.abs(
       new Date(photo.capturedAt).getTime() - new Date(prev.capturedAt).getTime(),
     );
-    const withinTime = deltaMs <= SAME_STOP_WINDOW_MS;
 
-    let withinDistance = true;
-    if (
+    const bothHaveGps =
       photo.lat != null &&
       photo.lng != null &&
       prev.lat != null &&
-      prev.lng != null
-    ) {
-      withinDistance =
-        haversineMeters(photo.lat, photo.lng, prev.lat, prev.lng) <= SAME_STOP_MAX_METERS;
-    }
+      prev.lng != null;
+
+    const withinTime = bothHaveGps
+      ? deltaMs <= SAME_STOP_WINDOW_MS
+      : deltaMs <= SAME_STOP_NO_GPS_WINDOW_MS;
+
+    const withinDistance = bothHaveGps
+      ? haversineMeters(photo.lat!, photo.lng!, prev.lat!, prev.lng!) <= SAME_STOP_MAX_METERS
+      : true;
 
     if (sameCity && withinTime && withinDistance) {
       lastCluster.push(photo);

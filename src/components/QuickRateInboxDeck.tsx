@@ -7,6 +7,7 @@ import {
   Landmark,
   Loader2,
   MapPin,
+  Scissors,
   SkipForward,
   Sparkles,
   Trash2,
@@ -155,6 +156,48 @@ export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
     }
   }
 
+  async function handleSplitCurrentPhoto() {
+    if (!entry || !shownPhoto || photos.length <= 1 || busy) return;
+    setBusy(true);
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      const uid = auth.user?.id ?? null;
+      if (!uid || entry.id.startsWith("guest-")) {
+        toast.info("Splitting grouped photos is available for signed-in cloud trips.");
+        return;
+      }
+
+      const { data: newEntry, error: createErr } = await supabase
+        .from("entries")
+        .insert({
+          user_id: uid,
+          trip_id: entry.trip_id,
+          city_id: entry.city_id,
+          kind: "photo",
+          status: "pending",
+          ai_status: "none",
+          occurred_at: entry.occurred_at,
+        })
+        .select("id")
+        .single();
+      if (createErr || !newEntry) throw createErr ?? new Error("Could not create separate stop.");
+
+      const { error: moveErr } = await supabase
+        .from("entry_photos")
+        .update({ entry_id: newEntry.id })
+        .eq("id", shownPhoto.id);
+      if (moveErr) throw moveErr;
+
+      setActivePhotoIdx(0);
+      toast.success("Split photo into its own stop in your Inbox.");
+      await qc.invalidateQueries();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not split photo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const capturedDateLabel = new Date(entry.occurred_at).toLocaleDateString("en-US", {
     weekday: "short",
     month: "short",
@@ -197,22 +240,38 @@ export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
           )}
 
           {photos.length > 1 && (
-            <div className="flex gap-1.5 overflow-x-auto border-t border-rule bg-background p-2">
-              {photos.map((p, idx) => (
+            <div className="border-t border-rule bg-background p-2">
+              <div className="flex items-center justify-between gap-2 pb-1.5">
+                <span className="timecode text-[0.62rem] uppercase tracking-[0.12em] text-muted-foreground">
+                  {photos.length} grouped photos
+                </span>
                 <button
-                  key={p.id}
                   type="button"
-                  onClick={() => setActivePhotoIdx(idx)}
-                  className={cn(
-                    "size-12 shrink-0 overflow-hidden border transition-all",
-                    idx === activePhotoIdx
-                      ? "border-accent ring-1 ring-accent"
-                      : "border-rule opacity-70 hover:opacity-100",
-                  )}
+                  disabled={busy}
+                  onClick={() => void handleSplitCurrentPhoto()}
+                  className="inline-flex items-center gap-1 text-[0.62rem] font-medium uppercase tracking-[0.12em] text-accent hover:underline disabled:opacity-40"
                 >
-                  <Photo path={p.storage_path} alt="" className="h-full w-full" />
+                  <Scissors className="size-3" />
+                  <span>Separate this photo</span>
                 </button>
-              ))}
+              </div>
+              <div className="flex gap-1.5 overflow-x-auto">
+                {photos.map((p, idx) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setActivePhotoIdx(idx)}
+                    className={cn(
+                      "size-12 shrink-0 overflow-hidden border transition-all",
+                      idx === activePhotoIdx
+                        ? "border-accent ring-1 ring-accent"
+                        : "border-rule opacity-70 hover:opacity-100",
+                    )}
+                  >
+                    <Photo path={p.storage_path} alt="" className="h-full w-full" />
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>

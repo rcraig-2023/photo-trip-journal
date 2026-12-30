@@ -882,6 +882,40 @@ export function verifyUserJourneys() {
       groupedStops[1]?.length === 1,
     "3 photos from same dinner cluster into 1 stop while a spot 1 km away starts a new stop",
   );
+
+  // Without GPS, photos taken 20 min apart (e.g. Ralph's Coffee + Frozen Yogurt) must NOT merge!
+  const noGpsStops = clusterPhotosIntoStops([
+    {
+      index: 0,
+      capturedAt: "2026-12-29T15:00:00.000Z",
+      hasExplicitExifTime: true,
+      lat: null,
+      lng: null,
+      cityId: "city-nyc",
+    },
+    {
+      index: 1,
+      capturedAt: "2026-12-29T15:02:00.000Z",
+      hasExplicitExifTime: true,
+      lat: null,
+      lng: null,
+      cityId: "city-nyc",
+    },
+    {
+      index: 2,
+      capturedAt: "2026-12-29T15:22:00.000Z",
+      hasExplicitExifTime: true,
+      lat: null,
+      lng: null,
+      cityId: "city-nyc",
+    },
+  ]);
+  assert(
+    noGpsStops.length === 2 &&
+      noGpsStops[0]?.length === 2 &&
+      noGpsStops[1]?.length === 1,
+    "without GPS, photos >5 min apart stay separate stops instead of merging Ralph's Coffee and frozen yogurt",
+  );
 }
 
 export async function runAllVerificationSuites() {

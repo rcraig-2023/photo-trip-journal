@@ -95,7 +95,19 @@ async function runAi(
   userId: string,
   dataUrl: string,
   coords?: { lat: number | null; lng: number | null } | undefined,
+  cityHint?: string | undefined,
 ) {
+  let gpsPlace: Awaited<ReturnType<typeof lookupNearbyPlaceByGps>> = null;
+  if (coords?.lat != null && coords?.lng != null) {
+    try {
+      gpsPlace = await lookupNearbyPlaceByGps({
+        data: { lat: coords.lat, lng: coords.lng },
+      });
+    } catch {
+      // Non-blocking GPS lookup
+    }
+  }
+
   const { data: cached } = await supabase
     .from("ai_image_results")
     .select("*")
@@ -113,7 +125,16 @@ async function runAi(
     : null;
 
   if (!result) {
-    const fresh = await identifyLandmark({ data: { imageDataUrl: dataUrl } });
+    const gpsPlaceHint = gpsPlace?.name
+      ? [gpsPlace.name, gpsPlace.place].filter(Boolean).join(" — ")
+      : undefined;
+    const fresh = await identifyLandmark({
+      data: {
+        imageDataUrl: dataUrl,
+        ...(cityHint ? { cityHint } : {}),
+        ...(gpsPlaceHint ? { gpsPlaceHint } : {}),
+      },
+    });
     result = fresh;
     await supabase.from("ai_image_results").insert({
       user_id: userId,
@@ -132,30 +153,26 @@ async function runAi(
   let gpsGoogleReviews: number | null = null;
 
   // Automation #2: If AI vision couldn't identify a close-up food/interior photo
-  // (or returned low confidence), fall back to the photo's EXIF GPS coordinates!
+  // (or returned low confidence), use the GPS-matched restaurant/landmark!
   const needsGpsHelp =
     !result.name || result.kind === "photo" || result.confidence < 0.65;
-  if (needsGpsHelp && coords?.lat != null && coords?.lng != null) {
-    try {
-      const gpsPlace = await lookupNearbyPlaceByGps({
-        data: { lat: coords.lat, lng: coords.lng },
-      });
-      if (gpsPlace?.name) {
-        result = {
-          name: gpsPlace.name,
-          kind: gpsPlace.kind,
-          place: gpsPlace.place || result.place,
-          confidence: 0.85,
-          explanation: "Identified automatically from your photo’s GPS location.",
-        };
-        gpsCuisine = gpsPlace.cuisineType;
-        gpsPriceTier = gpsPlace.priceTier;
-        gpsGoogleRating = gpsPlace.googleRating;
-        gpsGoogleReviews = gpsPlace.googleReviewCount;
-      }
-    } catch {
-      // Non-blocking GPS lookup fallback
-    }
+  if (needsGpsHelp && gpsPlace?.name) {
+    result = {
+      name: gpsPlace.name,
+      kind: gpsPlace.kind,
+      place: gpsPlace.place || result.place,
+      confidence: 0.85,
+      explanation: "Identified automatically from your photo’s GPS location.",
+    };
+    gpsCuisine = gpsPlace.cuisineType;
+    gpsPriceTier = gpsPlace.priceTier;
+    gpsGoogleRating = gpsPlace.googleRating;
+    gpsGoogleReviews = gpsPlace.googleReviewCount;
+  } else if (gpsPlace && result.kind === "restaurant") {
+    gpsCuisine = gpsPlace.cuisineType;
+    gpsPriceTier = gpsPlace.priceTier;
+    gpsGoogleRating = gpsPlace.googleRating;
+    gpsGoogleReviews = gpsPlace.googleReviewCount;
   }
 
   await supabase
@@ -444,6 +461,7 @@ export async function enqueuePhotos(files: File[], ctx: BatchContext) {
     itemId: string;
     lat: number | null;
     lng: number | null;
+    cityHint?: string | undefined;
   }[] = [];
   let aiBudgetRemaining = ctx.userId ? (ctx.maxAiAllowed ?? TIER_LIMITS.free.maxAiScans) : 0;
 
@@ -533,6 +551,12 @@ export async function enqueuePhotos(files: File[], ctx: BatchContext) {
         }
 
         if (uploadedInCluster > 0 && shouldRunAi) {
+          const matchedCity = ctx.cities?.find((c) => c.id === lead.cityId);
+          const cityHint = matchedCity
+            ? [matchedCity.name, (matchedCity as { country?: string | null }).country]
+                .filter(Boolean)
+                .join(", ")
+            : undefined;
           aiJobs.push({
             entryId: entry.id,
             hash: lead.opt.hash,
@@ -540,6 +564,7 @@ export async function enqueuePhotos(files: File[], ctx: BatchContext) {
             itemId: lead.item.id,
             lat: firstCoords?.lat ?? null,
             lng: firstCoords?.lng ?? null,
+            cityHint,
           });
         } else {
           for (const p of cluster) patch(p.item.id, { ai: "skipped" });
@@ -577,10 +602,17 @@ export async function enqueuePhotos(files: File[], ctx: BatchContext) {
       const job = aiJobs[index]!;
       patch(job.itemId, { ai: "running" });
       try {
-        await runAi(job.entryId, job.hash, ctx.userId!, job.dataUrl, {
-          lat: job.lat,
-          lng: job.lng,
-        });
+        await runAi(
+          job.entryId,
+          job.hash,
+          ctx.userId!,
+          job.dataUrl,
+          {
+            lat: job.lat,
+            lng: job.lng,
+          },
+          job.cityHint,
+        );
         patch(job.itemId, { ai: "done" });
       } catch (err) {
         await supabase
