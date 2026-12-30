@@ -115,16 +115,39 @@ Rules:
     if (!parsed) return empty;
 
     const confidence = Math.max(0, Math.min(1, Number(parsed.confidence ?? 0)));
+    let name = parsed.name ?? "";
+    let kind = (parsed.kind === "restaurant"
+      ? "restaurant"
+      : parsed.kind === "landmark"
+        ? "landmark"
+        : "photo") as "restaurant" | "landmark" | "photo";
+    let place = parsed.place ?? "";
+    let explanation = parsed.explanation ?? "";
+    let finalConfidence = confidence;
+
+    // Enforce server-side trip-city grounding so wrong-city landmarks/places are never returned
+    if (data.cityHint) {
+      const targetCity = data.cityHint.split(",")[0]?.trim().toLowerCase() ?? "";
+      const placeMatches = !place || !targetCity || place.toLowerCase().includes(targetCity);
+      if (!placeMatches) {
+        if (kind === "landmark") {
+          name = "";
+          kind = "photo";
+          finalConfidence = 0;
+          explanation = "";
+        }
+        place = data.cityHint;
+      } else if (!place) {
+        place = data.cityHint;
+      }
+    }
+
     return {
-      name: parsed.name ?? "",
-      kind: (parsed.kind === "restaurant"
-        ? "restaurant"
-        : parsed.kind === "landmark"
-          ? "landmark"
-          : "photo") as "restaurant" | "landmark" | "photo",
-      place: parsed.place ?? "",
-      confidence,
-      explanation: parsed.explanation ?? "",
+      name,
+      kind,
+      place,
+      confidence: finalConfidence,
+      explanation,
     };
   });
 

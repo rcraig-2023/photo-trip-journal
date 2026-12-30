@@ -28,6 +28,27 @@ import { cn } from "@/lib/utils";
 
 const QUICK_SCORES = [5, 6, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const;
 
+function getCityGroundedAi(entry: Entry) {
+  const tripCityLabel = entry.cities?.name
+    ? [entry.cities.name, entry.cities.country].filter(Boolean).join(", ")
+    : null;
+  const aiPlaceMismatchesCity =
+    Boolean(tripCityLabel) &&
+    Boolean(entry.ai_place) &&
+    !entry.ai_place!.toLowerCase().includes(entry.cities!.name.trim().toLowerCase());
+
+  // Cross-city landmark guess (e.g. Bonhams · London on a New York trip): reject hallucination
+  const isCrossCityLandmark =
+    aiPlaceMismatchesCity && entry.kind === "landmark" && !entry.title;
+
+  return {
+    tripCityLabel,
+    displayPlace: tripCityLabel ?? entry.ai_place ?? entry.place_name ?? null,
+    suggestion: isCrossCityLandmark ? null : entry.ai_suggestion,
+    isCrossCityLandmark,
+  };
+}
+
 export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
   const qc = useQueryClient();
   const [cursor, setCursor] = useState(0);
@@ -45,12 +66,14 @@ export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
 
   useEffect(() => {
     if (!entry) return;
+    const grounded = getCityGroundedAi(entry);
     setActivePhotoIdx(0);
-    setTitle(entry.title ?? entry.ai_suggestion ?? "");
-    const inferredKind: Kind =
-      entry.kind === "restaurant" || entry.kind === "landmark"
+    setTitle(entry.title ?? grounded.suggestion ?? "");
+    const inferredKind: Kind = grounded.isCrossCityLandmark
+      ? "photo"
+      : entry.kind === "restaurant" || entry.kind === "landmark"
         ? entry.kind
-        : entry.ai_suggestion
+        : grounded.suggestion
           ? "landmark"
           : "photo";
     setKind(inferredKind);
@@ -61,6 +84,7 @@ export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
 
   if (!entry) return null;
 
+  const grounded = getCityGroundedAi(entry);
   const photos = entry.entry_photos ?? [];
   const shownPhoto = photos[activePhotoIdx] ?? photos[0] ?? null;
   const isRateable = kind === "restaurant" || kind === "landmark";
@@ -71,7 +95,7 @@ export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
     try {
       const { data: auth } = await supabase.auth.getUser();
       const uid = auth.user?.id ?? null;
-      const cleanTitle = title.trim() || entry.ai_suggestion || null;
+      const cleanTitle = title.trim() || grounded.suggestion || null;
       const cleanBody = body.trim() || null;
 
       if (!uid || entry.id.startsWith("guest-")) {
@@ -93,7 +117,7 @@ export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
         const lm = await findOrCreateLandmark({
           userId: uid,
           name: cleanTitle,
-          placeName: entry.ai_place ?? entry.place_name,
+          placeName: grounded.displayPlace,
           tripId: entry.trip_id,
           cityId: entry.city_id,
         });
@@ -109,7 +133,7 @@ export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
           body: cleanBody,
           status: "confirmed",
           landmark_id: landmarkId,
-          place_name: entry.place_name ?? entry.ai_place ?? null,
+          place_name: grounded.displayPlace,
           personal_rating: isRateable ? rating : null,
           price_tier: kind === "restaurant" ? priceTier : null,
         })
@@ -278,14 +302,14 @@ export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
 
         {/* Right: Rapid-Fire Name, Kind, 1-Tap Rating & Confirm */}
         <div className="flex flex-col p-5 md:col-span-7 md:p-6">
-          {entry.ai_suggestion && (
+          {grounded.suggestion && (
             <div className="mb-3 inline-flex items-center gap-1.5 self-start border border-accent/40 bg-accent/10 px-2.5 py-1 text-[0.65rem] uppercase tracking-[0.12em] text-accent">
               <Sparkles className="size-3" />
               <span>
                 {entry.ai_explanation?.includes("GPS")
                   ? "Matched via GPS"
                   : "AI Suggested"}
-                {entry.ai_place ? ` · ${entry.ai_place}` : ""}
+                {grounded.displayPlace ? ` · ${grounded.displayPlace}` : ""}
               </span>
             </div>
           )}

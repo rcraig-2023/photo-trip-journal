@@ -57,8 +57,11 @@ function AddPhotos() {
   const { city: cityParam, cityId: cityIdParam, returnTo } = Route.useSearch();
   const cityFromContext = cityIdParam ?? cityParam;
   const { trip } = useActiveTrip();
-  const cities = useCities(trip?.id);
-  const access = useTierAccess(trip?.id);
+  const returnCityId = cityFromContext ?? returnTo?.match(/^\/city\/([^/#?]+)/)?.[1] ?? null;
+  const fallbackReturnCity = useCity(returnCityId ?? undefined);
+  const effectiveTripId = fallbackReturnCity.data?.trip_id ?? trip?.id ?? null;
+  const cities = useCities(effectiveTripId);
+  const access = useTierAccess(effectiveTripId ?? undefined);
   const [cityId, setCityId] = useState<string | "auto" | null>(
     cityFromContext ?? "auto",
   );
@@ -75,8 +78,6 @@ function AddPhotos() {
   const qc = useQueryClient();
   const queue = useUploadQueue();
 
-  const returnCityId = cityFromContext ?? returnTo?.match(/^\/city\/([^/#?]+)/)?.[1] ?? null;
-  const fallbackReturnCity = useCity(returnCityId ?? undefined);
   const returnCityName =
     (returnCityId ? cities.data?.find((c) => c.id === returnCityId)?.name : null) ??
     fallbackReturnCity.data?.name ??
@@ -147,11 +148,18 @@ function AddPhotos() {
         : `${batch.length} photo${batch.length > 1 ? "s" : ""} added to your browser preview.`,
     );
     navigate({ to: "/memories", search: { tab: "inbox" } });
+    const citiesForQueue = [
+      ...(cities.data ?? []),
+      ...(fallbackReturnCity.data &&
+      !(cities.data ?? []).some((c) => c.id === fallbackReturnCity.data?.id)
+        ? [fallbackReturnCity.data]
+        : []),
+    ];
     await enqueuePhotos(batch, {
       userId: uid,
-      tripId: trip?.id ?? null,
+      tripId: effectiveTripId,
       cityId: chosenCity,
-      cities: cities.data ?? [],
+      cities: citiesForQueue,
       autoSortCities,
       maxAiAllowed: access.aiScansRemaining,
     });

@@ -331,7 +331,7 @@ export function useCity(cityId?: string) {
   return query;
 }
 
-const ENTRY_SELECT = "*, entry_photos(id, storage_path, sha256)";
+const ENTRY_SELECT = "*, entry_photos(id, storage_path, sha256), cities(id, name, country)";
 
 export function useEntries(opts: {
   cityId?: string | null | undefined;
