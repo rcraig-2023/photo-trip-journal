@@ -255,9 +255,23 @@ function NewTrip() {
                         ),
                       )
                     }
+                    onAutoFill={(hit) =>
+                      setRows((prev) =>
+                        prev.map((x, j) =>
+                          i === j
+                            ? {
+                                ...x,
+                                country: hit.country ?? x.country,
+                                lat: x.lat ?? hit.lat,
+                                lng: x.lng ?? hit.lng,
+                              }
+                            : x,
+                        ),
+                      )
+                    }
                     onPick={(hit) =>
-                      setRows(
-                        rows.map((x, j) =>
+                      setRows((prev) =>
+                        prev.map((x, j) =>
                           i === j
                             ? {
                                 ...x,

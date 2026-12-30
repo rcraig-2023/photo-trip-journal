@@ -130,6 +130,11 @@ export function AddCityDialog({
                 setLat(null);
                 setLng(null);
               }}
+              onAutoFill={(hit) => {
+                setCountry(hit.country ?? "");
+                setLat(hit.lat);
+                setLng(hit.lng);
+              }}
               onPick={(hit) => {
                 setName(hit.name);
                 setCountry(hit.country ?? "");
