@@ -100,6 +100,27 @@ function placeMatchesCityHint(
   return place.toLowerCase().includes(targetCity);
 }
 
+export function inferFoodSpotType(
+  name: string | null | undefined,
+  explanation?: string | null | undefined,
+): string | null {
+  const haystack = `${name ?? ""} ${explanation ?? ""}`.toLowerCase();
+  if (!haystack.trim()) return null;
+  if (/\b(coffee|caf[eé]|espresso|latte|matcha|roaster|roasters|tea house|boba)\b/.test(haystack)) {
+    return "Café";
+  }
+  if (/\b(bakery|boulangerie|p[aâ]tisserie|croissant|pastry|bagel|donut|doughnut)\b/.test(haystack)) {
+    return "Bakery";
+  }
+  if (/\b(gelato|ice cream|frozen yogurt|froyo|yogurt|sorbet|dessert|chocolate|sweets|crepe|churro)\b/.test(haystack)) {
+    return "Dessert";
+  }
+  if (/\b(bar|pub|cocktail|wine bar|brewery|taproom|speakeasy|izakaya|lounge)\b/.test(haystack)) {
+    return "Bar";
+  }
+  return null;
+}
+
 async function runAi(
   entryId: string,
   hash: string,
@@ -143,10 +164,21 @@ async function runAi(
   const cacheValidForCity =
     cached && (!resolvedCityHint || placeMatchesCityHint(cached.place_name, resolvedCityHint));
 
-  let result = cacheValidForCity
+  let result: {
+    name: string;
+    kind: "photo" | "landmark" | "restaurant";
+    spotType?: string;
+    place: string;
+    confidence: number;
+    explanation: string;
+  } | null = cacheValidForCity
     ? {
         name: cached.name ?? "",
         kind: (cached.kind ?? "photo") as "photo" | "landmark" | "restaurant",
+        spotType:
+          cached.kind === "restaurant"
+            ? (inferFoodSpotType(cached.name, cached.explanation) ?? "")
+            : "",
         place: cached.place_name ?? "",
         confidence: Number(cached.confidence ?? 0),
         explanation: cached.explanation ?? "",
@@ -231,6 +263,12 @@ async function runAi(
     gpsGoogleReviews = gpsPlace.googleReviewCount;
   }
 
+  const resolvedCuisine =
+    gpsCuisine ||
+    (result.kind === "restaurant"
+      ? result.spotType || inferFoodSpotType(result.name, result.explanation) || null
+      : null);
+
   await supabase
     .from("entries")
     .update({
@@ -244,7 +282,7 @@ async function runAi(
       ...(result.kind === "restaurant" || result.kind === "landmark"
         ? { kind: result.kind }
         : {}),
-      ...(gpsCuisine ? { cuisine_type: gpsCuisine } : {}),
+      ...(resolvedCuisine ? { cuisine_type: resolvedCuisine } : {}),
       ...(gpsPriceTier != null ? { price_tier: gpsPriceTier } : {}),
       ...(gpsGoogleRating != null ? { google_rating: gpsGoogleRating } : {}),
       ...(gpsGoogleReviews != null ? { google_review_count: gpsGoogleReviews } : {}),

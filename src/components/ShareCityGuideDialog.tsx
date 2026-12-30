@@ -660,7 +660,7 @@ export function ShareCityGuideDialog({
                       <p className="timecode mt-0.5 truncate text-[0.65rem] text-muted-foreground">
                         {[
                           entry.cities?.name,
-                          isRestaurant ? (entry.cuisine_type ?? "Restaurant") : "Landmark",
+                          isRestaurant ? (entry.cuisine_type ?? "Food & Drink") : "Sight & Culture",
                           isRestaurant && entry.price_tier ? PRICE_LABEL[entry.price_tier] : null,
                         ]
                           .filter(Boolean)

@@ -158,7 +158,7 @@ export function TripPhotoStrip({
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="eyebrow text-accent">
                       {activeEntry.kind === "restaurant"
-                        ? (activeEntry.cuisine_type ?? "Restaurant")
+                        ? (activeEntry.cuisine_type ?? "Food & Drink")
                         : KIND_LABEL[activeEntry.kind]}
                     </span>
                     {activeCityName && (

@@ -980,7 +980,7 @@ function SharedSequentialTimelineBody({
                                 ) : (
                                   <MapPin size={12} />
                                 )}
-                                {e.kind === "restaurant" ? "Restaurant" : "Landmark"}
+                                {e.kind === "restaurant" ? (e.cuisine_type || "Food & Drink") : "Sight & Culture"}
                               </span>
                               <h3 className="display mt-2 text-[1.9rem] leading-tight">
                                 {e.title ?? "Untitled"}
@@ -1249,7 +1249,7 @@ function SharedEditorialAlbumBody({
                           <span className="timecode text-[0.65rem] uppercase">
                             {fmtTime(entry.occurred_at)} ·{" "}
                             {entry.kind === "restaurant"
-                              ? (entry.cuisine_type ?? "Restaurant")
+                              ? (entry.cuisine_type ?? "Food & Drink")
                               : KIND_LABEL[entry.kind]}
                             {entry.personal_rating != null
                               ? ` · ${Number(entry.personal_rating).toFixed(1)}/10`

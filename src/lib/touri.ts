@@ -178,8 +178,8 @@ export function useUnassignedSavedIdeas() {
 export const KIND_LABEL: Record<Kind, string> = {
   photo: "Photos",
   jot: "Note",
-  landmark: "Landmark",
-  restaurant: "Restaurant",
+  landmark: "Sight & Culture",
+  restaurant: "Food & Drink",
 };
 
 export function fmtRange(start?: string | null, end?: string | null) {

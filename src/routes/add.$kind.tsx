@@ -41,9 +41,11 @@ export const Route = createFileRoute("/add/$kind")({
 
 const COPY: Record<string, { heading: string; titlePh: string; bodyPh: string }> = {
   jot: { heading: "A note", titlePh: "", bodyPh: "Walked along the Thames…" },
-  landmark: { heading: "A landmark", titlePh: "Tower Bridge", bodyPh: "What it felt like…" },
-  restaurant: { heading: "A restaurant", titlePh: "Dishoom", bodyPh: "What you ate…" },
+  landmark: { heading: "Sight & Culture", titlePh: "Tower Bridge, Phillips…", bodyPh: "What it felt like…" },
+  restaurant: { heading: "Food & Drink", titlePh: "Canyon Coffee, Dishoom…", bodyPh: "What you had…" },
 };
+
+const QUICK_SPOT_TYPES = ["Restaurant", "Café", "Bakery", "Bar", "Dessert"] as const;
 
 function pad(n: number) {
   return String(n).padStart(2, "0");
@@ -256,12 +258,32 @@ function AddEntry() {
 
       {k === "restaurant" && (
         <>
-          <h2 className="eyebrow mt-8">Cuisine</h2>
+          <h2 className="eyebrow mt-8">Spot Type or Cuisine</h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {QUICK_SPOT_TYPES.map((t) => {
+              const active = cuisine.trim().toLowerCase() === t.toLowerCase();
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setCuisine(active ? "" : t)}
+                  className={cn(
+                    "border px-3 py-1.5 text-xs uppercase tracking-[0.12em] transition-colors",
+                    active
+                      ? "border-accent bg-accent/15 text-accent"
+                      : "border-rule text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {t}
+                </button>
+              );
+            })}
+          </div>
           <input
             value={cuisine}
             onChange={(e) => setCuisine(e.target.value)}
-            placeholder="Sicilian, ramen, small plates…"
-            className="mt-2 w-full border-b border-rule bg-transparent pb-2 outline-none placeholder:text-muted-foreground/40"
+            placeholder="Café, bakery, Sicilian, ramen, bar…"
+            className="mt-3 w-full border-b border-rule bg-transparent pb-2 outline-none placeholder:text-muted-foreground/40"
           />
 
           <h2 className="eyebrow mt-8">Price</h2>

@@ -160,7 +160,7 @@ function MealReview({ entry, open, onClose }: { entry: Entry; open: boolean; onC
     <Dialog open={open} onOpenChange={(o) => !o && !saving && onClose()}>
       <DialogContent className="bg-paper">
         <DialogHeader>
-          <span className="eyebrow">Restaurant · Done</span>
+          <span className="eyebrow">{entry.cuisine_type || "Food & Drink"} · Done</span>
           <DialogTitle className="display text-3xl font-normal">{entry.title}</DialogTitle>
           <DialogDescription>How was it? You can add a photo later.</DialogDescription>
         </DialogHeader>

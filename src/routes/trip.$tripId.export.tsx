@@ -648,7 +648,7 @@ function Chapter({
 
 function Metadata({ entry }: { entry: Entry }) {
   const category =
-    entry.kind === "restaurant" ? entry.cuisine_type || "Restaurant" : KIND_LABEL[entry.kind];
+    entry.kind === "restaurant" ? entry.cuisine_type || "Food & Drink" : KIND_LABEL[entry.kind];
   return (
     <div className="album-meta flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.625rem] leading-relaxed text-muted-foreground">
       <time className="shrink-0 tabular-nums" dateTime={entry.occurred_at}>

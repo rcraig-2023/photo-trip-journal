@@ -23,8 +23,8 @@ import { cn } from "@/lib/utils";
 const ADD_OPTIONS = [
   { kind: "photos", label: "Photos", hint: "Pick from your camera roll", icon: Camera },
   { kind: "jot", label: "Note", hint: "A few lines, right now", icon: PenLine },
-  { kind: "landmark", label: "Landmark", hint: "A place you stood in front of", icon: MapPin },
-  { kind: "restaurant", label: "Restaurant", hint: "Something you ate", icon: UtensilsCrossed },
+  { kind: "landmark", label: "Sight & Culture", hint: "A museum, gallery, or landmark", icon: MapPin },
+  { kind: "restaurant", label: "Food & Drink", hint: "Restaurant, café, bakery, or bar", icon: UtensilsCrossed },
 ] as const;
 
 const QUEUE_COPY: Record<string, string> = {

@@ -263,10 +263,10 @@ function ExplorePage() {
                 All places
               </Chip>
               <Chip active={category === "restaurant"} onClick={() => setCategory("restaurant")}>
-                Dining
+                Food &amp; Drink
               </Chip>
               <Chip active={category === "landmark"} onClick={() => setCategory("landmark")}>
-                Landmarks & Sights
+                Sight &amp; Culture
               </Chip>
               <span className="my-1 w-px shrink-0 bg-rule" />
               <Chip active={sort === "rated"} onClick={() => setSort("rated")}>
@@ -292,7 +292,7 @@ function ExplorePage() {
                 <>
                   <span className="my-1 w-px shrink-0 bg-rule" />
                   <Chip active={cuisine === "all"} onClick={() => setCuisine("all")}>
-                    Any cuisine
+                    Any type
                   </Chip>
                   {cuisines.map((c) => (
                     <Chip key={c} active={cuisine === c} onClick={() => setCuisine(c)}>
@@ -317,7 +317,7 @@ function ExplorePage() {
             <p className="eyebrow px-6 py-12">Loading…</p>
           ) : filteredPlaces.length === 0 ? (
             <p className="px-6 py-12 text-sm text-muted-foreground">
-              Nothing here yet. Add a restaurant or landmark from the + button.
+              Nothing here yet. Add food &amp; drink or a sight from the + button.
             </p>
           ) : (
             <ul className="px-6 md:mt-4 md:grid md:grid-cols-2 md:gap-5">
@@ -333,7 +333,7 @@ function ExplorePage() {
                       {e.entry_photos?.[0] ? (
                         <Photo
                           path={e.entry_photos[0].storage_path}
-                          alt={e.title ?? (isRestaurant ? "Restaurant" : "Landmark")}
+                          alt={e.title ?? (isRestaurant ? (e.cuisine_type || "Food & Drink") : "Sight & Culture")}
                           className="aspect-[3/4] w-24 shrink-0"
                         />
                       ) : (
@@ -352,7 +352,7 @@ function ExplorePage() {
                               ) : (
                                 <MapPin className="size-3 text-accent" />
                               )}
-                              {isRestaurant ? "Restaurant" : "Landmark"}
+                              {isRestaurant ? (e.cuisine_type || "Food & Drink") : "Sight & Culture"}
                             </span>
                             <h2 className="display mt-1 text-2xl leading-tight">
                               {e.title ?? "Untitled"}

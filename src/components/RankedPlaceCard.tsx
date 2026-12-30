@@ -6,8 +6,10 @@ import { PRICE_LABEL, fmtReviewCount, fmtTime, type Entry } from "@/lib/touri";
 export function RankedPlaceCard({ entry }: { entry: Entry }) {
   const photo = entry.entry_photos?.[0];
   const isRestaurant = entry.kind === "restaurant";
+  const badgeLabel = isRestaurant
+    ? (entry.cuisine_type || "Food & Drink")
+    : "Sight & Culture";
   const metadata = [
-    isRestaurant ? entry.cuisine_type : "Landmark",
     isRestaurant && entry.price_tier ? PRICE_LABEL[entry.price_tier] : null,
     entry.place_name && entry.place_name !== entry.title ? entry.place_name : null,
   ].filter(Boolean);
@@ -21,7 +23,7 @@ export function RankedPlaceCard({ entry }: { entry: Entry }) {
       {photo && (
         <Photo
           path={photo.storage_path}
-          alt={entry.title ?? (isRestaurant ? "Restaurant" : "Landmark")}
+          alt={entry.title ?? badgeLabel}
           className="aspect-[16/9] w-full md:aspect-auto md:min-h-[13.5rem] md:w-72 md:shrink-0 md:border-r md:border-rule lg:w-80"
         />
       )}
@@ -31,10 +33,10 @@ export function RankedPlaceCard({ entry }: { entry: Entry }) {
           <div className="min-w-0 flex-1">
             <span className="eyebrow inline-flex items-center gap-1.5">
               {isRestaurant ? <UtensilsCrossed size={12} /> : <MapPin size={12} />}
-              {isRestaurant ? "Restaurant" : "Landmark"}
+              {badgeLabel}
             </span>
             <h3 className="display mt-2 text-[1.9rem] leading-tight">
-              {entry.title ?? (isRestaurant ? "Untitled restaurant" : "Untitled landmark")}
+              {entry.title ?? (isRestaurant ? "Untitled spot" : "Untitled sight")}
             </h3>
           </div>
 

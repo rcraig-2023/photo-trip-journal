@@ -82,11 +82,12 @@ export const identifyLandmark = createServerFn({ method: "POST" })
       messages: [
         {
           role: "system",
-          content: `You identify places in travel photos. ${locationContext} Reply with strict JSON only: {"name": string, "kind": "landmark"|"restaurant"|"photo", "place": string, "confidence": number between 0 and 1, "explanation": string}. "place" is "City, Country". "explanation" is one short sentence starting "This photo appears to show".
+          content: `You identify places in travel photos. ${locationContext} Reply with strict JSON only: {"name": string, "kind": "landmark"|"restaurant"|"photo", "spotType": "Restaurant"|"Café"|"Bakery"|"Bar"|"Dessert"|"", "place": string, "confidence": number between 0 and 1, "explanation": string}. "place" is "City, Country". "explanation" is one short sentence starting "This photo appears to show".
 Rules:
+- Use kind "restaurant" for ALL food & drink spots (restaurants, cafés, coffee shops, bakeries, bars, dessert/ice cream/frozen yogurt shops) and set "spotType" to the best fit: "Café" for coffee/tea/matcha shops, "Bakery" for bakeries/pastries, "Bar" for cocktail/wine bars/pubs, "Dessert" for ice cream/gelato/frozen yogurt/sweets, or "Restaurant" for meals. For non-food spots, set "spotType" to "".
 - ALWAYS set "place" to the traveler's trip destination (${data.cityHint ?? "City, Country"}) when provided — even if a coffee cup, bag, or brand logo mentions another city (for example, "Canyon Coffee LA" has a New York location).
 - NEVER guess a landmark or gallery in a different city or country than the traveler's trip destination.
-- If the photo shows food, drinks, or an art exhibition without clear signage confirming a venue in ${data.cityHint ?? "the trip city"} and no GPS hint confirms the venue name, return name "", kind "photo" (or "restaurant" only if clearly a meal/cafe), confidence 0, and place "${data.cityHint ?? ""}". Never guess.`,
+- If the photo shows food, drinks, or an art exhibition without clear signage confirming a venue in ${data.cityHint ?? "the trip city"} and no GPS hint confirms the venue name, return name "", kind "photo" (or "restaurant" with appropriate "spotType" only if clearly a meal/cafe/dessert), confidence 0, and place "${data.cityHint ?? ""}". Never guess.`,
         },
         {
           role: "user",
@@ -106,12 +107,20 @@ Rules:
     const parsed = parseJson<{
       name?: string;
       kind?: string;
+      spotType?: string;
       place?: string;
       confidence?: number;
       explanation?: string;
     }>(raw);
 
-    const empty = { name: "", kind: "photo" as const, place: "", confidence: 0, explanation: "" };
+    const empty = {
+      name: "",
+      kind: "photo" as const,
+      spotType: "",
+      place: "",
+      confidence: 0,
+      explanation: "",
+    };
     if (!parsed) return empty;
 
     const confidence = Math.max(0, Math.min(1, Number(parsed.confidence ?? 0)));
@@ -121,6 +130,11 @@ Rules:
       : parsed.kind === "landmark"
         ? "landmark"
         : "photo") as "restaurant" | "landmark" | "photo";
+    const validSpotTypes = new Set(["Restaurant", "Café", "Bakery", "Bar", "Dessert"]);
+    let spotType =
+      kind === "restaurant" && parsed.spotType && validSpotTypes.has(parsed.spotType)
+        ? parsed.spotType
+        : "";
     let place = parsed.place ?? "";
     let explanation = parsed.explanation ?? "";
     let finalConfidence = confidence;
@@ -133,6 +147,7 @@ Rules:
         if (kind === "landmark") {
           name = "";
           kind = "photo";
+          spotType = "";
           finalConfidence = 0;
           explanation = "";
         }
@@ -145,6 +160,7 @@ Rules:
     return {
       name,
       kind,
+      spotType,
       place,
       confidence: finalConfidence,
       explanation,

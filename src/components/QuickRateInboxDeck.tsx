@@ -24,9 +24,11 @@ import {
 } from "@/lib/guestStore";
 import { ensureEnrichment, findOrCreateLandmark } from "@/lib/landmarks";
 import { PRICE_LABEL, fmtTime, type Entry, type Kind } from "@/lib/touri";
+import { inferFoodSpotType } from "@/lib/uploadQueue";
 import { cn } from "@/lib/utils";
 
 const QUICK_SCORES = [5, 6, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const;
+const FOOD_SPOT_TYPES = ["Restaurant", "Café", "Bakery", "Bar", "Dessert"] as const;
 
 function getCityGroundedAi(entry: Entry) {
   const tripCityLabel = entry.cities?.name
@@ -60,6 +62,7 @@ export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
 
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<Kind>("photo");
+  const [spotType, setSpotType] = useState<string>("");
   const [rating, setRating] = useState<number | null>(null);
   const [priceTier, setPriceTier] = useState<number | null>(null);
   const [body, setBody] = useState("");
@@ -77,6 +80,12 @@ export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
           ? "landmark"
           : "photo";
     setKind(inferredKind);
+    const inferredSpot =
+      entry.cuisine_type ??
+      (inferredKind === "restaurant"
+        ? (inferFoodSpotType(entry.title ?? grounded.suggestion, entry.ai_explanation) ?? "")
+        : "");
+    setSpotType(inferredSpot);
     setRating(entry.personal_rating != null ? Number(entry.personal_rating) : null);
     setPriceTier(entry.price_tier ?? null);
     setBody(entry.body ?? "");
@@ -103,6 +112,7 @@ export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
           title: cleanTitle,
           kind,
           body: cleanBody,
+          cuisine_type: kind === "restaurant" ? (spotType || null) : null,
           personal_rating: isRateable ? rating : null,
           price_tier: kind === "restaurant" ? priceTier : null,
         });
@@ -134,6 +144,7 @@ export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
           status: "confirmed",
           landmark_id: landmarkId,
           place_name: grounded.displayPlace,
+          cuisine_type: kind === "restaurant" ? (spotType || null) : null,
           personal_rating: isRateable ? rating : null,
           price_tier: kind === "restaurant" ? priceTier : null,
         })
@@ -326,8 +337,8 @@ export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
           <div className="mt-4 flex flex-wrap gap-2">
             {(
               [
-                { k: "restaurant", label: "Restaurant", icon: UtensilsCrossed },
-                { k: "landmark", label: "Landmark", icon: Landmark },
+                { k: "restaurant", label: "Food & Drink", icon: UtensilsCrossed },
+                { k: "landmark", label: "Sight & Culture", icon: Landmark },
                 { k: "photo", label: "Just a Photo", icon: MapPin },
               ] as const
             ).map(({ k, label, icon: Icon }) => (
@@ -347,6 +358,31 @@ export function QuickRateInboxDeck({ entries }: { entries: Entry[] }) {
               </button>
             ))}
           </div>
+
+          {/* 1-Tap Spot Type Row for Food & Drink */}
+          {kind === "restaurant" && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="eyebrow mr-1 text-[0.6rem]">Spot Type</span>
+              {FOOD_SPOT_TYPES.map((t) => {
+                const active = spotType.toLowerCase() === t.toLowerCase();
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setSpotType(active ? "" : t)}
+                    className={cn(
+                      "border px-2.5 py-1 text-[0.68rem] uppercase tracking-[0.1em] transition-colors",
+                      active
+                        ? "border-accent bg-accent/15 text-accent"
+                        : "border-rule bg-background text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {t}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* 1-Tap Quick Rating Row */}
           {isRateable && (

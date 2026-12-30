@@ -78,7 +78,7 @@ export function TripTimelineFilterBar({
           )}
         >
           <UtensilsCrossed className="size-3" />
-          <span>Restaurants</span>
+          <span>Food &amp; Drink</span>
         </button>
 
         <button
@@ -94,7 +94,7 @@ export function TripTimelineFilterBar({
           )}
         >
           <Landmark className="size-3" />
-          <span>Monuments</span>
+          <span>Sights</span>
         </button>
 
         <button
